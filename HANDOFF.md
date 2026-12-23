@@ -1,5 +1,7 @@
 # Передача работы
 
+Сайт руководства и установщик готовы по запросу пользователя, ADR-042. Репозиторий github.com/ratato-rust/ratato-lang, формат объектов SHA-256: локальный git init делайте с --object-format=sha256. Для повтора выполните target/release/rat docs — откроется сайт; rat docs --text печатает текст. Сборки для релиза: python3 tools/rat.py release, файлы в dist/, установщик ищет имена rat-<система>-<архитектура>.tar.gz и SHA256SUMS. Осталось: install.ps1 не запускался, Linux-сборок нет, корневой SHA256SUMS — устаревший манифест комплекта. Адрес репозитория в install.sh, install.ps1 и руководстве — ratato-rust/ratato-lang.
+
 Сортировка и экспорт C# завершены по запросу пользователя, ADR-041. E701 `<sort>:45` возникал только у установленной команды rat с лямбда-версией runtime/sort.rat. Для повтора выполните rat compile dotnet examples/sort_all.rat -o SortAllApp и dotnet run --project SortAllApp, ожидается пять строк [1, 2, 2, 5, 7]. Если E701 вернётся, выполните build ratato mac и повторите. В C# не переносятся словари, классы, строки, задачи, switch, try и импорты std. В руководстве удалены повторы раздела массивов и восстановлены заголовки «Сортировка списков в VSCodium» и «Сортировка в C#». Резервная копия прежней команды в ~/.local/bin/rat-backup-9n61ei1d.
 
 Проверить build ratato win и build ratato mac. В ~/.local/bin/build задан временный Rust из строки ниже и локальный LLVM-MinGW в .ratato/mingw/bin. Предыдущая установка в ~/.local/bin/rat-backup-3swvlonr. Для Windows осталось запустить rat.exe run tests/hello.rat на Windows x64.

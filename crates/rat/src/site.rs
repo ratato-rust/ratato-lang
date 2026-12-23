@@ -595,6 +595,39 @@ mod tests {
         render(markdown, "0.0.0")
     }
 
+    // Сколько примеров и отдельных блоков кода должно получиться из руководства.
+    // Программа и соседний результат образуют пример; текст между ними разрушает пару.
+    fn figures(guide: &str) -> (usize, usize) {
+        let mut kinds = vec![];
+        let mut open = false;
+        for line in guide.lines() {
+            if let Some(lang) = line.strip_prefix("```") {
+                if !open {
+                    kinds.push(lang.trim());
+                }
+                open = !open;
+            } else if !open && !line.trim().is_empty() && kinds.last() != Some(&"") {
+                kinds.push("");
+            }
+        }
+        let (mut examples, mut snippets, mut n) = (0, 0, 0);
+        while n < kinds.len() {
+            let is = |k: usize, kind: &str| kinds.get(n + k) == Some(&kind);
+            let program = matches!(kinds[n], "ratato" | "rat" | "sh");
+            if is(0, "stdin") && is(1, "ratato") && is(2, "text") {
+                examples += 1;
+                n += 3;
+            } else if program && is(1, "text") {
+                examples += 1;
+                n += 2;
+            } else {
+                snippets += usize::from(!kinds[n].is_empty());
+                n += 1;
+            }
+        }
+        (examples, snippets)
+    }
+
     #[test]
     fn site_anchor_matches_links() {
         assert_eq!(anchor("Экспорт в C#"), "экспорт-в-c");
@@ -670,8 +703,10 @@ mod tests {
         assert_eq!(html, render(guide, "1.2.3"));
         assert!(html.contains("<meta name=\"generator\" content=\"rat 1.2.3\">"));
         assert!(!html.contains("src=\"http") && !html.contains("<link "));
-        assert_eq!(html.matches("<figure class=\"example\">").count(), 53);
-        assert_eq!(html.matches("<figure class=\"snippet\">").count(), 13);
+        let (examples, snippets) = figures(guide);
+        assert!(examples > 40 && snippets > 5, "{examples} {snippets}");
+        assert_eq!(html.matches("<figure class=\"example\">").count(), examples);
+        assert_eq!(html.matches("<figure class=\"snippet\">").count(), snippets);
         assert_eq!(
             html.matches("<section class=\"chapter\">").count()
                 + html.matches("<section class=\"topic\">").count()

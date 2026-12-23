@@ -226,8 +226,9 @@ with tempfile.TemporaryDirectory() as work:
     site = Path(work) / "Мой сайт"
     check(["docs","--site","-o",site], str(site / "index.html") + "\n")
     html = (site / "index.html").read_text(encoding="utf-8")
-    assert '<meta name="generator" content="rat ' in html and "https://" not in html
-    assert html.count('<figure class="example">') == 53 and html.count("<table>") >= 10
+    # Внешних ресурсов нет: ссылки на GitHub допустимы, загрузок из сети сайт не делает.
+    assert '<meta name="generator" content="rat ' in html and 'src="http' not in html and "<link " not in html
+    assert html.count('<figure class="example">') > 40 and html.count("<table>") >= 10
     # rat docs открывает сайт в браузере из BROWSER, домашний каталог изолирован.
     if os.name != "nt":
         home = Path(work) / "home"
