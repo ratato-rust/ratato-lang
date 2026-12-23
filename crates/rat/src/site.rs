@@ -692,7 +692,9 @@ mod tests {
                 "{text}"
             );
         }
-        assert!(html.contains("<a href=\"https://github.com/ratato-rust/ratato-lang/releases\">внешняя</a>"));
+        assert!(html.contains(
+            "<a href=\"https://github.com/ratato-rust/ratato-lang/releases\">внешняя</a>"
+        ));
         assert!(html.contains("<a href=\"#t\">якорь</a>"));
         // В настоящем руководстве много ссылок на файлы, и ни одна не осталась относительной.
         let guide = render(include_str!("../../../docs/GUIDE.md"), "0.0.0");
@@ -708,7 +710,10 @@ mod tests {
             .collect();
         assert!(linked.len() > 20);
         for file in linked {
-            assert!(root.join(file.split('#').next().unwrap()).is_file(), "{file}");
+            assert!(
+                root.join(file.split('#').next().unwrap()).is_file(),
+                "{file}"
+            );
         }
     }
 
