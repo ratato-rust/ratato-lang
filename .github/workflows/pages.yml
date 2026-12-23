@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Раннер сборки, например macos-latest, если Ubuntu не подошёл
+        default: ubuntu-latest
 permissions:
   contents: read
   pages: write
@@ -14,7 +18,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    runs-on: macos-latest
+    # Сборка от системы не зависит, поэтому берётся Ubuntu: macOS-раннеров у GitHub
+    # не хватает, и задание снимается после 15 минут ожидания.
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     steps:
       # Репозиторий хранит объекты в SHA-256, а actions/checkout скачивает коммит по хешу
       # и получает «couldn't find remote ref». Поэтому ветка клонируется по имени.
