@@ -8,9 +8,10 @@ permissions:
   contents: read
   pages: write
   id-token: write
+# Одна публикация одновременно. Идущая не отменяется, лишние из очереди пропускаются.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: macos-latest

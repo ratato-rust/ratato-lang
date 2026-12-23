@@ -32,9 +32,9 @@ build ratato mac
 curl -fsSL https://raw.githubusercontent.com/ratato-rust/ratato-lang/main/install.sh | sh
 ```
 
-Настройки — `RATATO_VERSION`, `RATATO_PREFIX` и `RATATO_REPO`. Код 0 — успех, 1 — скачивание, 2 — нет сборки для системы, 3 — не сошлась контрольная сумма, 4 — не удалось записать файлы. Прежняя версия сохраняется в `~/.local/bin/rat-backup-*`. Проверка — блок installer в `tests/integration.py`, лог `.ratato/logs/smoke.log`.
+Настройки — `RATATO_VERSION` (тег релиза, например `0.4` или `v0.4.0`), `RATATO_PREFIX` и `RATATO_REPO`. Код 0 — успех, 1 — скачивание, 2 — нет сборки для системы, 3 — не сошлась контрольная сумма, 4 — не удалось записать файлы. Прежняя версия сохраняется в `~/.local/bin/rat-backup-*`. Проверка — блок installer в `tests/integration.py`, лог `.ratato/logs/smoke.log`.
 
-Собрать файлы релиза в `dist/`: `python3 tools/rat.py release`. Команда собирает release для macOS arm64 и Windows x64, сайт и `SHA256SUMS`. Код 0 — успех, иначе код первого сбойного шага. Лог — `.ratato/logs/release.log`. Файлы из `dist/` загрузите в новый релиз командой `gh release create vВЕРСИЯ dist/*`.
+Собрать файлы релиза в `dist/`: `python3 tools/rat.py release`. Команда собирает release для macOS arm64 и Windows x64, сайт и `SHA256SUMS`. Код 0 — успех, иначе код первого сбойного шага. Лог — `.ratato/logs/release.log`. Файлы из `dist/` загрузите в новый релиз, перечислив их явно: `gh release create 0.4 --prerelease dist/rat-macos-arm64.tar.gz dist/rat-windows-x86_64.tar.gz dist/SHA256SUMS`. Без `SHA256SUMS` установщик откажется работать. Пока у репозитория нет стабильного релиза, установщик берёт последний предварительный.
 
 ## Встроенное руководство
 

@@ -164,7 +164,22 @@ def installer(folder):
     archive.write_bytes(good)
     # Нет сборки, нет системы, нет сайта.
     missing = run("9.9.9")
-    assert missing.returncode == 1 and "Проверьте версию" in missing.stderr, (missing.returncode, missing.stderr)
+    assert missing.returncode == 1 and "Проверьте тег" in missing.stderr, (missing.returncode, missing.stderr)
+    # Тег может быть без v в начале, как у альфы 0.4.
+    (dist / "download" / "0.4").symlink_to(f"v{version}")
+    plain = run("0.4")
+    assert plain.returncode == 0 and "Скачиваю Ratato 0.4 " in plain.stdout, (plain.returncode, plain.stdout, plain.stderr)
+    # Стабильного релиза ещё нет: берётся последний из списка, включая альфы.
+    alpha = folder / "альфа"
+    (alpha / "download").mkdir(parents=True)
+    (alpha / "download" / "0.4").symlink_to(dist / "download" / f"v{version}")
+    listing, empty = alpha / "releases.json", alpha / "empty.json"
+    listing.write_text(json.dumps([{"tag_name": "0.4", "prerelease": True}]), encoding="utf-8")
+    empty.write_text("[]", encoding="utf-8")
+    listed = run(env=dict(RATATO_RELEASES_URL=alpha.as_uri(), RATATO_LIST_URL=listing.as_uri()))
+    assert listed.returncode == 0 and "Скачиваю Ratato 0.4 " in listed.stdout, (listed.stdout, listed.stderr)
+    unlisted = run(env=dict(RATATO_RELEASES_URL=alpha.as_uri(), RATATO_LIST_URL=empty.as_uri()))
+    assert unlisted.returncode == 1 and "Не удалось найти релиз" in unlisted.stderr, (unlisted.returncode, unlisted.stderr)
     partial = dist / "download" / "v0.0.1"
     partial.mkdir()
     (partial / "SHA256SUMS").write_text("")

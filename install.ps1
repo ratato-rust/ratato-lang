@@ -4,7 +4,8 @@
 #   irm https://raw.githubusercontent.com/ratato-rust/ratato-lang/main/install.ps1 | iex
 #
 # Настройки через переменные окружения:
-#   RATATO_VERSION    версия релиза, например 0.4.0. По умолчанию последний релиз.
+#   RATATO_VERSION    тег релиза, например 0.4 или v0.4.0. По умолчанию последний
+#                     стабильный релиз, а если его нет — последний, включая альфы.
 #   RATATO_PREFIX     каталог программы, по умолчанию %LOCALAPPDATA%\Programs\Ratato
 #   RATATO_REPO       репозиторий GitHub, по умолчанию ratato-rust/ratato-lang
 #
@@ -45,19 +46,45 @@ if (-not (Get-Command tar.exe -ErrorAction SilentlyContinue)) {
 }
 $asset = 'rat-windows-x86_64.tar.gz'
 
-# 2. Скачивание.
-$base = switch -Regex ($version) {
-    'latest' { "$releases/latest/download" }
-    '^v' { "$releases/download/$version" }
-    default { "$releases/download/v$version" }
+# 2. Адрес релиза. По умолчанию берётся последний стабильный релиз. Если его нет,
+#    последний из списка, включая альфы. Явный тег ищется как написан и с v в начале.
+function Get-Text([string]$url) {
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+        $lines = & curl.exe -fsSL $url
+        if ($LASTEXITCODE) { throw "curl $LASTEXITCODE" }
+        return ($lines -join "`n")
+    }
+    (New-Object Net.WebClient).DownloadString($url)
 }
+
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("ratato-install." + [Guid]::NewGuid().ToString('N')))
-Write-Host "Скачиваю Ratato $version для windows-x86_64"
-try {
-    Get-Url "$base/SHA256SUMS" "$work\SHA256SUMS"
-} catch {
-    Stop-Install 1 "Не удалось скачать $base/SHA256SUMS. Проверьте версию и доступ к сети."
+$list = if ($env:RATATO_LIST_URL) { $env:RATATO_LIST_URL } else { "https://api.github.com/repos/$repo/releases?per_page=1" }
+$base = $null
+$tag = $version
+if ($version -eq 'latest') {
+    try {
+        Get-Url "$releases/latest/download/SHA256SUMS" "$work\SHA256SUMS"
+        $base = "$releases/latest/download"
+    } catch {
+        try {
+            $tag = [regex]::Match((Get-Text $list), '"tag_name"\s*:\s*"([^"]+)"').Groups[1].Value
+        } catch { $tag = '' }
+    }
 }
+if (-not $base) {
+    foreach ($candidate in (@($tag, "v$tag") | Select-Object -Unique)) {
+        try {
+            Get-Url "$releases/download/$candidate/SHA256SUMS" "$work\SHA256SUMS"
+            $base = "$releases/download/$candidate"
+            $version = $candidate
+            break
+        } catch { }
+    }
+}
+if (-not $base) {
+    Stop-Install 1 "Не удалось найти релиз для версии «${version}». Проверьте тег и доступ к сети или укажите тег через RATATO_VERSION."
+}
+Write-Host "Скачиваю Ratato $version для windows-x86_64"
 try {
     Get-Url "$base/$asset" "$work\$asset"
 } catch {
@@ -84,7 +111,11 @@ if ($LASTEXITCODE -or -not (Test-Path "$work\unpack\rat.exe")) {
 try {
     New-Item -ItemType Directory -Path $prefix -Force | Out-Null
     if ((Test-Path "$prefix\rat.exe") -or (Test-Path "$prefix\librat.a")) {
-        $backup = "$prefix\rat-backup-$(Get-Date -Format yyyyMMdd-HHmmss)"
+        # Две установки в одну секунду не должны спорить об одном каталоге.
+        $stamp = Get-Date -Format yyyyMMdd-HHmmss
+        $backup = "$prefix\rat-backup-$stamp"
+        $number = 1
+        while (Test-Path $backup) { $backup = "$prefix\rat-backup-$stamp-$number"; $number++ }
         New-Item -ItemType Directory -Path $backup | Out-Null
         foreach ($file in 'rat.exe', 'librat.a') {
             if (Test-Path "$prefix\$file") { Move-Item "$prefix\$file" "$backup\$file" }

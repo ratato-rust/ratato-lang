@@ -6,7 +6,8 @@
 #
 # Настройки через переменные окружения:
 #   RATATO_REPO       репозиторий GitHub, по умолчанию ratato-rust/ratato-lang
-#   RATATO_VERSION    версия релиза, например 0.4.0. По умолчанию последний релиз.
+#   RATATO_VERSION    тег релиза, например 0.4 или v0.4.0. По умолчанию последний
+#                     стабильный релиз, а если его нет — последний, включая альфы.
 #   RATATO_PREFIX     каталог программы, по умолчанию ~/.local/bin
 #
 # Коды возврата: 0 — успех, 1 — скачивание, 2 — неподдерживаемая система,
@@ -45,10 +46,13 @@ asset="rat-$os-$arch.tar.gz"
 
 # 2. Инструменты.
 command -v tar >/dev/null 2>&1 || fail 4 "Не найдена программа tar."
+LIST="${RATATO_LIST_URL:-https://api.github.com/repos/$REPO/releases?per_page=1}"
 if command -v curl >/dev/null 2>&1; then
     fetch() { curl -fsSL "$1" -o "$2"; }
+    fetch_text() { curl -fsSL "$1"; }
 elif command -v wget >/dev/null 2>&1; then
     fetch() { wget -q "$1" -O "$2"; }
+    fetch_text() { wget -q -O - "$1"; }
 else
     fail 4 "Нужна программа curl или wget."
 fi
@@ -60,21 +64,36 @@ else
     fail 4 "Нужна программа sha256sum или shasum."
 fi
 
-# 3. Адрес релиза.
-case "$VERSION" in
-    latest) base="$RELEASES/latest/download" ;;
-    v*) base="$RELEASES/download/$VERSION" ;;
-    *) base="$RELEASES/download/v$VERSION" ;;
-esac
-
 work="$(mktemp -d "${TMPDIR:-/tmp}/ratato-install.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
 chmod 700 "$work"
 
+# 3. Адрес релиза. По умолчанию берётся последний стабильный релиз. Если его нет,
+#    последний из списка, включая альфы. Явный тег ищется как написан и с v в начале.
+if [ "$VERSION" = latest ] && fetch "$RELEASES/latest/download/SHA256SUMS" "$work/SHA256SUMS" 2>/dev/null; then
+    base="$RELEASES/latest/download"
+else
+    tag="$VERSION"
+    if [ "$tag" = latest ]; then
+        tag="$(fetch_text "$LIST" 2>/dev/null | grep -m1 '"tag_name"' | cut -d '"' -f 4)"
+    fi
+    base=""
+    if [ -n "$tag" ]; then
+        for candidate in "$tag" "v$tag"; do
+            if fetch "$RELEASES/download/$candidate/SHA256SUMS" "$work/SHA256SUMS" 2>/dev/null; then
+                base="$RELEASES/download/$candidate"
+                VERSION="$candidate"
+                break
+            fi
+        done
+    fi
+    # Фигурные скобки обязательны: иначе bash 3.2 на macOS читает имя переменной вместе с «».
+    [ -n "$base" ] ||
+        fail 1 "Не удалось найти релиз для версии «${VERSION}». Проверьте тег и доступ к сети или укажите тег через RATATO_VERSION."
+fi
+
 printf 'Скачиваю Ratato %s для %s-%s\n' "$VERSION" "$os" "$arch"
-fetch "$base/SHA256SUMS" "$work/SHA256SUMS" ||
-    fail 1 "Не удалось скачать $base/SHA256SUMS. Проверьте версию и доступ к сети."
 fetch "$base/$asset" "$work/$asset" ||
     fail 1 "Готовой сборки $asset в релизе $VERSION нет. Соберите Ratato из исходников: $SOURCE"
 
@@ -95,7 +114,14 @@ chmod 755 "$work/unpack/rat"
 mkdir -p "$PREFIX" || fail 4 "Не удалось создать каталог $PREFIX. Укажите другой через RATATO_PREFIX."
 [ -w "$PREFIX" ] || fail 4 "Каталог $PREFIX закрыт для записи. Укажите другой через RATATO_PREFIX."
 if [ -e "$PREFIX/rat" ] || [ -e "$PREFIX/librat.a" ]; then
-    backup="$PREFIX/rat-backup-$(date +%Y%m%d-%H%M%S)"
+    stamp="$(date +%Y%m%d-%H%M%S)"
+    backup="$PREFIX/rat-backup-$stamp"
+    number=1
+    # Две установки в одну секунду не должны спорить об одном каталоге.
+    while [ -e "$backup" ]; do
+        backup="$PREFIX/rat-backup-$stamp-$number"
+        number=$((number + 1))
+    done
     mkdir "$backup"
     for file in rat librat.a; do
         if [ -e "$PREFIX/$file" ]; then
