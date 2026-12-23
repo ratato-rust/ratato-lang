@@ -1,6 +1,7 @@
 """Small, dependency-free Ratato project runner. Python >= 3.9."""
 from pathlib import Path
 import os
+import platform
 import re
 import shutil
 import tempfile
@@ -117,8 +118,51 @@ def quick_build(args):
     return code
 
 
+def release(args):
+    if args:
+        print("release", file=sys.stderr)
+        return 2
+    system = "macos" if sys.platform == "darwin" else "linux"
+    machine = {"arm64": "arm64", "aarch64": "arm64"}.get(platform.machine(), "x86_64")
+    windows = "x86_64-pc-windows-gnullvm"
+    out, dist = ROOT / "target", ROOT / "dist"
+    if sys.platform == "darwin":
+        os.environ.setdefault("CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER", "x86_64-w64-mingw32-clang")
+        os.environ["PATH"] = str(ROOT / ".ratato/mingw/bin") + os.pathsep + os.environ["PATH"]
+    shutil.rmtree(dist, ignore_errors=True)
+    dist.mkdir()
+    code = run("release", [
+        ["cargo", "build", "--locked", "--release", "-p", "rat", "--bin", "rat", "--lib"],
+        *([["cargo", "build", "--locked", "--release", "-p", "rat", "--bin", "rat", "--target", windows]]
+          if sys.platform == "darwin" else []),
+        [str(out / "release/rat"), "docs", "--site", "-o", str(dist / "site")],
+    ])
+    if code:
+        return code
+    rat = out / "release/rat"
+    version = subprocess.run([str(rat), "--version"], capture_output=True, text=True, check=True).stdout.split()[1]
+    assets = [(f"rat-{system}-{machine}.tar.gz", out / "release", ["rat", "librat.a"])]
+    if sys.platform == "darwin":
+        assets.append(("rat-windows-x86_64.tar.gz", out / windows / "release", ["rat.exe"]))
+    import hashlib
+    import tarfile
+    sums = []
+    for name, folder, files in assets:
+        path = dist / name
+        with tarfile.open(path, "w:gz") as tar:
+            for item in files:
+                tar.add(folder / item, arcname=item)
+        sums.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {name}\n")
+    (dist / "SHA256SUMS").write_text("".join(sums))
+    (dist / "VERSION").write_text(version + "\n")
+    print("dist", dist, "rat", version, *[p.name for p in sorted(dist.iterdir())])
+    return 0
+
+
 def main(args):
     action = args[0] if args else "next"
+    if action == "release":
+        return release(args[1:])
     if action == "build":
         return quick_build(args[1:])
     if action == "next":
@@ -159,7 +203,7 @@ def main(args):
         return run(action, commands[action])
     if action == "exec" and len(args) > 1:
         return run("exec", [args[1:]])
-    print("build ratato mac|win | next | show NN | pack | test [filter] | smoke | verify | selftest | bench | tail NAME [N] | exec COMMAND...", file=sys.stderr)
+    print("build ratato mac|win | next | show NN | pack | test [filter] | smoke | verify | selftest | bench | release | tail NAME [N] | exec COMMAND...", file=sys.stderr)
     return 2
 
 

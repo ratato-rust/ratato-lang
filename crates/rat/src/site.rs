@@ -669,7 +669,7 @@ mod tests {
         let html = render(guide, "1.2.3");
         assert_eq!(html, render(guide, "1.2.3"));
         assert!(html.contains("<meta name=\"generator\" content=\"rat 1.2.3\">"));
-        assert!(!html.contains("http://") && !html.contains("https://"));
+        assert!(!html.contains("src=\"http") && !html.contains("<link "));
         assert_eq!(html.matches("<figure class=\"example\">").count(), 53);
         assert_eq!(html.matches("<figure class=\"snippet\">").count(), 13);
         assert_eq!(

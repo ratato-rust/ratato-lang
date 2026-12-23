@@ -7,6 +7,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 
@@ -103,6 +104,85 @@ def packages(folder):
     print("packages OK")
 
 
+def installer(folder):
+    """Установщик проверяется на локальном «релизе»: те же файлы, адреса file://."""
+    folder = folder / "Дом с пробелом"
+    folder.mkdir()
+    home, dist = folder / "home", folder / "релиз"
+    prefix = home / "программы"
+    system = "macos" if platform.system() == "Darwin" else "linux"
+    machine = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64"}.get(platform.machine())
+    assert machine, platform.machine()
+    asset = f"rat-{system}-{machine}.tar.gz"
+    version = subprocess.run([str(BIN), "--version"], capture_output=True, text=True, check=True).stdout.split()[1]
+    stage = folder / "stage"
+    stage.mkdir()
+    shutil.copy2(BIN, stage / "rat")
+    if BIN.with_name("librat.a").exists():
+        shutil.copy2(BIN.with_name("librat.a"), stage / "librat.a")
+    release = dist / "download" / f"v{version}"
+    release.mkdir(parents=True)
+    archive = release / asset
+    with tarfile.open(archive, "w:gz") as tar:
+        for item in sorted(stage.iterdir()):
+            tar.add(item, arcname=item.name)
+    sums = release / "SHA256SUMS"
+    sums.write_text(f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {asset}\n")
+    (dist / "latest").mkdir()
+    (dist / "latest" / "download").symlink_to(Path("..") / "download" / f"v{version}")
+    pages = folder / "pages"
+    subprocess.run([str(BIN), "docs", "--site", "-o", str(pages)], check=True, capture_output=True, timeout=30)
+    # Метка отличает сайт «из GitHub Pages» от собранного установщиком.
+    page = pages / "index.html"
+    page.write_text("<!-- скачан со страниц GitHub -->\n" + page.read_text(encoding="utf-8"), encoding="utf-8")
+
+    def run(version="latest", docs=True, env=None):
+        environment = dict(CLEAN, HOME=str(home), XDG_DATA_HOME="", RATATO_PREFIX=str(prefix),
+                           RATATO_VERSION=version, RATATO_RELEASES_URL=dist.as_uri(),
+                           RATATO_DOCS_URL=(pages / "index.html").as_uri() if docs else (folder / "нет").as_uri())
+        environment.update(env or {})
+        return subprocess.run(["sh", str(ROOT / "install.sh")], cwd=folder, env=environment, capture_output=True, text=True, timeout=120)
+
+    # Установка без PATH, с обновлением до 'latest' и сайтом из Pages.
+    installed = prefix / "rat"
+    first = run("v" + version)
+    assert first.returncode == 0, (first.stdout, first.stderr)
+    assert installed.read_bytes() == BIN.read_bytes() and f"Установлено: rat {version}" in first.stdout
+    assert "нет в PATH" in first.stdout and "rat docs" in first.stdout
+    site = next(home.rglob("site/index.html"))
+    assert site.read_text(encoding="utf-8").startswith("<!-- скачан со страниц GitHub -->"), site
+    again = run()
+    assert again.returncode == 0 and "Прежняя версия сохранена" in again.stdout, (again.stdout, again.stderr)
+    assert sorted(p.name for p in prefix.glob("rat-backup-*/rat")) and installed.read_bytes() == BIN.read_bytes()
+    # Повреждённый архив не устанавливается и не трогает программу.
+    good = archive.read_bytes()
+    before = installed.read_bytes()
+    archive.write_bytes(good[:-64])
+    broken = run(version)
+    assert broken.returncode == 3 and "Контрольная сумма" in broken.stderr, (broken.returncode, broken.stderr)
+    assert installed.read_bytes() == before
+    archive.write_bytes(good)
+    # Нет сборки, нет системы, нет сайта.
+    missing = run("9.9.9")
+    assert missing.returncode == 1 and "Проверьте версию" in missing.stderr, (missing.returncode, missing.stderr)
+    partial = dist / "download" / "v0.0.1"
+    partial.mkdir()
+    (partial / "SHA256SUMS").write_text("")
+    no_asset = run("0.0.1")
+    assert no_asset.returncode == 1 and f"Готовой сборки {asset}" in no_asset.stderr, (no_asset.returncode, no_asset.stderr)
+    fake = folder / "bin"
+    fake.mkdir()
+    uname = fake / "uname"
+    uname.write_text('#!/bin/sh\ncase "$1" in -s) echo Plan9 ;; -m) echo mips ;; esac\n')
+    uname.chmod(0o755)
+    other = run(env=dict(PATH=f"{fake}{os.pathsep}{os.environ['PATH']}"))
+    assert other.returncode == 2 and "Plan9" in other.stderr, (other.returncode, other.stderr)
+    offline = run(version, docs=False)
+    assert offline.returncode == 0 and "недоступен" in offline.stdout, (offline.stdout, offline.stderr)
+    assert not site.read_text(encoding="utf-8").startswith("<!-- скачан")
+    print("installer OK")
+
+
 def without_python(folder):
     run(folder,"run",ROOT/"tests/hello.rat",env=dict(CLEAN,PATH=""),output="Hello, Ratato!\n")
     run(folder,"run",ROOT/"examples/python_math.rat",error="E311")
@@ -134,6 +214,8 @@ if __name__=="__main__":
     with tempfile.TemporaryDirectory() as work:
         path=Path(work)
         without_python(path)
+        if os.name != "nt":
+            installer(path)
         if "--python" in sys.argv:
             bridge(path)
         else:

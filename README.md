@@ -22,9 +22,23 @@ build ratato mac
 
 [Руководство для начинающих](docs/GUIDE.md) · [Задачи](docs/GUIDE.md#задачи) · [Первый нейрон](docs/GUIDE.md#первый-нейрон)
 
+## Установка
+
+Готовые сборки лежат на [странице релизов](https://github.com/ratato-rust/ratato-lang/releases): `rat-macos-arm64.tar.gz` и `rat-windows-x86_64.tar.gz`, контрольные суммы — в `SHA256SUMS`.
+
+На macOS и Linux установщик скачивает последний релиз, проверяет SHA-256 и ставит `rat` и `librat.a` в `~/.local/bin` без прав администратора. Сайт руководства он берёт из GitHub Pages, а без сети собирает из встроенного текста.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ratato-rust/ratato-lang/main/install.sh | sh
+```
+
+Настройки — `RATATO_VERSION`, `RATATO_PREFIX` и `RATATO_REPO`. Код 0 — успех, 1 — скачивание, 2 — нет сборки для системы, 3 — не сошлась контрольная сумма, 4 — не удалось записать файлы. Прежняя версия сохраняется в `~/.local/bin/rat-backup-*`. Проверка — блок installer в `tests/integration.py`, лог `.ratato/logs/smoke.log`.
+
+Собрать файлы релиза в `dist/`: `python3 tools/rat.py release`. Команда собирает release для macOS arm64 и Windows x64, сайт и `SHA256SUMS`. Код 0 — успех, иначе код первого сбойного шага. Лог — `.ratato/logs/release.log`. Файлы из `dist/` загрузите в новый релиз командой `gh release create vВЕРСИЯ dist/*`.
+
 ## Встроенное руководство
 
-`rat docs` выводит полное русское руководство из самого исполняемого файла, без сети и каталога проекта. Например, `rat docs array` объясняет размер и заполнение массивов из [примера](examples/arrays.rat), `rat docs sort` показывает пять вариантов сортировки, `rat docs read` объясняет ввод, а `rat docs "Циклы"` ищет заголовок по части названия. Код возврата 0 при успехе и 1 для неизвестной темы. Ошибки идут в stderr, отдельного лога нет. Тесты пишут в `.ratato/logs/verify.log`.
+`rat docs` собирает сайт полного русского руководства из самого исполняемого файла, без сети и каталога проекта, и открывает его в браузере. `rat docs sort` открывает тему «Сортировка», `rat docs read` — «Ввод с клавиатуры», `rat docs "Циклы"` ищет раздел по части названия. `rat docs --text [ТЕМА]` печатает текст в терминал, `rat docs --site [-o КАТАЛОГ]` записывает `index.html` для публикации. Команда всегда печатает путь к сайту. Код возврата 0 при успехе, 1 для неизвестной темы, ошибки аргументов и неудачного запуска браузера, `E710` — сайт не удалось записать. Ошибки идут в stderr, отдельного лога нет. Тесты пишут в `.ratato/logs/verify.log`.
 
 Для сортировки по возрастанию достаточно `numbers.sort()`. Пример с выбором алгоритма — `rat run examples/sort.rat`.
 
@@ -285,6 +299,7 @@ python3 tools/rat.py test semantic
 | test / test hello | Все тесты Rust / фильтр имени |
 | smoke | Сборка CLI и тесты процесса |
 | verify | pack, Python, формат, Rust, VM без AOT, сборка, CLI, локальные пакеты, Clippy до первого сбоя |
+| release | Собрать dist/: архивы macOS и Windows, сайт, SHA256SUMS |
 | bench | Release-сборка и 5 прогревов + 30 запусков |
 | tail verify 20 | Последние 20 строк, без числа — 3 |
 | exec cargo check | Локальная команда с коротким отчётом |

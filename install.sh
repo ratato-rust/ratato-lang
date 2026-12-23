@@ -19,7 +19,7 @@ PREFIX="${RATATO_PREFIX:-${HOME:-}/.local/bin}"
 RELEASES="${RATATO_RELEASES_URL:-https://github.com/$REPO/releases}"
 OWNER="${REPO%%/*}"
 DOCS="${RATATO_DOCS_URL:-https://$OWNER.github.io/${REPO#*/}/index.html}"
-SOURCE="https://github.com/$REPO#быстрая-сборка"
+SOURCE="https://github.com/$REPO#быстрая-сборка-ratato"
 
 fail() {
     printf 'ratato: %s\n' "$2" >&2

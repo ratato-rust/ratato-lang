@@ -1,5 +1,6 @@
 # Сборка и кеши
 /target/
+/dist/
 /crates/python/target/
 __pycache__/
 *.pyc

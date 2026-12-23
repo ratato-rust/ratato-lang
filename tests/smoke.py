@@ -255,6 +255,11 @@ with tempfile.TemporaryDirectory() as work:
         assert page.read_text(encoding="utf-8").startswith("<!-- скачан установщиком -->")
         r = subprocess.run([binary, "docs"], env=dict(env, BROWSER="/нет-такой-программы"), capture_output=True, timeout=10)
         assert r.returncode == 1 and "Не удалось открыть браузер" in r.stderr.decode() and "rat docs --text" in r.stderr.decode(), r.stderr
+        # --site без -o записывает сайт в то же место и печатает путь.
+        r = subprocess.run([binary, "docs", "--site"], env=env, capture_output=True, timeout=10)
+        text = page.read_text(encoding="utf-8")
+        assert r.returncode == 0 and r.stdout.decode().strip() == str(page), (r.returncode, r.stderr, r.stdout, page)
+        assert text.startswith("<!doctype html>") and 'content="rat ' in text, text[:120]
 with tempfile.TemporaryDirectory() as work:
     src = Path(work)/"sort.rat"
     lines=["println [].sort()"]

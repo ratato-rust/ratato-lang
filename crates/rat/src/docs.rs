@@ -41,7 +41,12 @@ pub fn command(args: &[String], help: &str) -> Result<(), String> {
         return terminal(topic.as_ref());
     }
     let path = if write {
-        store(Path::new(out.unwrap()))?
+        // Без -o сайт записывается туда, откуда его открывает rat docs.
+        let dir = match out {
+            Some(dir) => PathBuf::from(dir.as_str()),
+            None => site::directory()?,
+        };
+        store(&dir)?
     } else {
         ensure()?
     };
