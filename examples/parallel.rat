@@ -1,0 +1,11 @@
+fn square(x) {
+    return x * x
+}
+
+fn main() {
+    answer = parallel square(7)
+    numbers = [1, 2, 3, 4]
+    squares = numbers.parallel().map(square)
+    println(squares)
+    println(await answer)
+}

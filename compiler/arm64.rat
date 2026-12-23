@@ -1,0 +1,139 @@
+from rows import Row, row, rows, numbers, strings
+
+# Все адреса внутри генератора считаем в словах по 4 байта.
+class Image(code, links, labels, sites, targets, dispatch) {}
+fn branchWord(at,to) {
+    delta = to - at
+    assert delta >= -33554432 and delta < 33554432
+    return 335544320 + delta % 67108864
+}
+fn jumpTo(image,label) {
+    image.sites.push(image.code.length)
+    image.targets.push(label)
+    image.code.push(0)
+}
+fn dispatch(image) {
+    image.code.push(branchWord(image.code.length,image.dispatch))
+}
+# ADR x0 на данные, B через данные, длина в x1, BL с именем функции.
+fn helper(image,item) {
+    code = image.code
+    code.push(268435520)
+    code.push(branchWord(0,item.kids.length+1))
+    for word in item.kids {code.push(word)}
+    code.push(3531603969 + (item.pos % 65536) * 32)
+    if item.pos > 65535 {code.push(4070572033 + (item.pos // 65536) * 32)}
+    image.links.kids.push(code.length)
+    image.links.words.push(item.text)
+    code.push(2483027968)
+}
+fn checkedCall(image,item) {
+    helper(image,item)
+    image.code.push(3019898944)
+    dispatch(image)
+}
+fn arithmetic(op) {
+    if op == "+" {return 2332098562}
+    if op == "-" {return 3405840386}
+    if op == "*" {return 2600565762}
+    return 0
+}
+fn fastMath(image,item,pair,small,word) {
+    code = image.code
+    helper(image,pair)
+    slow = code.length
+    code.push(0)
+    code.push(word)
+    helper(image,small)
+    done = code.length
+    code.push(0)
+    code[slow] = 3019898881 + (code.length - slow) * 32
+    helper(image,item)
+    code[done] = branchWord(done,code.length)
+    code.push(3019898944)
+    dispatch(image)
+}
+fn beginImage(image,layout) {
+    code = image.code
+    # Основной вход и вход рабочего потока сохраняют fp и lr.
+    for word in [2847898621,2432697341,268435522,335544324,2847898621,2432697341,0] {
+        code.push(word)
+    }
+    helper(image,layout)
+    code.push(3036676160)
+    jumpTo(image,0)
+    image.dispatch = code.length
+    code[6] = branchWord(6,image.dispatch)
+    # x0 = 1 при успехе, 2 при ошибке, 3 + номер блока для перехода.
+    for word in [268435561,2332035369,3592356128] {code.push(word)}
+    table = code.length
+    exit = table + 3 + layout.a
+    code.push(branchWord(table,exit))
+    code.push(branchWord(table+1,exit+2))
+    code.push(branchWord(table+2,exit))
+    for label in range(layout.a) {
+        image.labels.push(-1)
+        jumpTo(image,label)
+    }
+    for word in [1384120352,335544322,1384120320,2831252477,3596551104] {code.push(word)}
+}
+fn targetBlock(image,item) {
+    if item.b == 1 {
+        helper(image,item)
+        dispatch(image)
+    } else {jumpTo(image,item.a)}
+}
+fn generate(input) {
+    result = row("Code",0)
+    code = result.kids
+    image = Image(code,row("Links",0),numbers(),numbers(),numbers(),0)
+    beginImage(image,input[0])
+    profile = input[0].words[0]
+    i = 1
+    while i < input.length {
+        item = input[i]
+        i += 1
+        if item.tag == "Label" {
+            image.labels[item.a] = code.length
+        } else if item.tag == "Call" {
+            checkedCall(image,item)
+            jumpTo(image,item.a)
+            image.labels[item.b] = code.length
+        } else if item.tag == "Guard" {
+            helper(image,item)
+            jumpTo(image,item.a)
+        } else if item.tag == "Exit" {
+            helper(image,item)
+            dispatch(image)
+        } else if item.tag == "Jump" {
+            if item.b == 1 or item.a != item.pos or profile == "debug" {
+                targetBlock(image,item)
+            }
+        } else if item.tag == "Branch" {
+            helper(image,item)
+            at = code.length
+            code.push(0)
+            targetBlock(image,input[i])
+            code[at] = 3019898880 + (code.length-at)*32
+            targetBlock(image,input[i+1])
+            i += 2
+        } else if item.tag == "Binary" {
+            word = arithmetic(item.words[0])
+            if profile == "fast" and word != 0 {
+                fastMath(image,item,input[i],input[i+1],word)
+            } else {checkedCall(image,item)}
+            if profile == "fast" {i += 2}
+        } else {
+            assert item.tag == "Op"
+            checkedCall(image,item)
+        }
+    }
+    assert code.length < 33554432
+    for j in range(image.sites.length) {
+        site = image.sites[j]
+        address = image.labels[image.targets[j]]
+        assert address >= 0 and address < code.length
+        code[site] = branchWord(site,address)
+    }
+    return [result,image.links]
+}

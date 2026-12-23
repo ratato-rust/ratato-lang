@@ -1,0 +1,96 @@
+fn key(a,i) = a[i]
+fn keyMatrix(a,i) = a[i,0]
+
+# Все методы переставляют элементы в самом списке и возвращают его.
+fn swap(a,i,j) {
+    value = a[i]
+    a[i] = a[j]
+    a[j] = value
+}
+fn bubble(a) {
+    limit = a.length
+    while limit > 1 {
+        last = 0
+        for i in range(1,limit) {
+            if key(a,i-1) > key(a,i) {
+                swap(a,i-1,i)
+                last = i
+            }
+        }
+        limit = last
+    }
+    return a
+}
+fn insertion(a) {
+    for i in range(1,a.length) {
+        value = a[i]
+        current = key(a,i)
+        j = i
+        while j > 0 and key(a,j-1) > current {
+            a[j] = a[j-1]
+            j -= 1
+        }
+        a[j] = value
+    }
+    return a
+}
+fn selection(a) {
+    for i in range(a.length) {
+        best = i
+        for j in range(i+1,a.length) {
+            if key(a,j) < key(a,best) {best = j}
+        }
+        if i != best {swap(a,i,best)}
+    }
+    return a
+}
+fn comb(a) {
+    gap = a.length
+    changed = true
+    while gap > 1 or changed {
+        gap = gap * 10 // 13
+        if gap < 1 {gap = 1}
+        changed = false
+        for i in range(a.length-gap) {
+            if key(a,i) > key(a,i+gap) {
+                swap(a,i,i+gap)
+                changed = true
+            }
+        }
+    }
+    return a
+}
+fn quick(a) {
+    # Границы отложенных частей храним в списках, без рекурсии.
+    starts = [0]
+    stops = [a.length-1]
+    while starts.length > 0 {
+        top = starts.length-1
+        left = starts[top]
+        right = stops[top]
+        starts.pop()
+        stops.pop()
+        if left >= right {continue}
+        middle = key(a,(left+right)//2)
+        i = left
+        j = right
+        while i <= j {
+            while key(a,i) < middle {i += 1}
+            while key(a,j) > middle {j -= 1}
+            if i <= j {
+                swap(a,i,j)
+                i += 1
+                j -= 1
+            }
+        }
+        if left < j {
+            starts.push(left)
+            stops.push(j)
+        }
+        if i < right {
+            starts.push(i)
+            stops.push(right)
+        }
+    }
+    return a
+}

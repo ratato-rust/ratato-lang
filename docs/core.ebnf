@@ -1,0 +1,43 @@
+(* Целевая грамматика ядра. Лексер нормализует границы в EOS.
+   EOS вставляется для простой инструкции в том числе перед }.
+   NL после заголовка и перед else, except, finally игнорируется.
+   EOF, EOS, IDENT, INT, FLOAT, STRING являются терминалами лексера. *)
+program = { importDecl | function | classDecl | testDecl }, {statement}, EOF ;
+importDecl = ("import", path, ["as", IDENT] | "from", path, "import", IDENT, {",", IDENT}), EOS ;
+path = IDENT, {".", IDENT} ;
+function = ["async"], "fn", IDENT, params, (block | "=", expr, EOS) ;
+params = "(", [names], ")" ;
+names = IDENT, {",", IDENT} ;
+classDecl = "class", IDENT, params, [":", IDENT, args], "{", {function | field}, "}" ;
+field = IDENT, "=", expr, EOS ;
+testDecl = "test", STRING, block ;
+block = [EOS], "{", {statement}, "}" | EOS, {statement}, "end", EOS ;
+statement = simple, EOS | conditional | loop | switch | attempt | "assert", "throws", IDENT, block ;
+simple = IDENT, "[", ",", "]", "=", sized | "println", [expr] | "print", expr | "return", [expr] | "break" | "continue" | "assert", expr | expr, [assignOp, expr] ;
+assignOp = "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" | "**=" ;
+conditional = "if", expr, (block, ["else", (conditional | block)]
+    | EOS, {statement}, "else", (conditional | block)) ;
+loop = "while", expr, block | "for", IDENT, "in", expr, block ;
+switch = "switch", expr, "{", {"case", expr, ":", {statement}}, ["default", ":", {statement}], "}" ;
+attempt = "try", block, ("finally", block | handler, {handler}, ["finally", block]) ;
+handler = "except", IDENT, ["as", IDENT], block ;
+expr = (IDENT | params), "=>", (expr | block) | disjunction ;
+disjunction = conjunction, {("or" | "||"), conjunction} ;
+conjunction = negation, {("and" | "&&"), negation} ;
+negation = ("not" | "!"), negation | comparison ;
+comparison = sum, [("==" | "!=" | "<" | ">" | "<=" | ">="), sum] ;
+sum = product, {("+" | "-"), product} ;
+product = unary, {("*" | "/" | "//" | "%"), unary} ;
+unary = ("+" | "-"), unary | power ;
+power = taskExpr, ["**", unary] ;
+taskExpr = ("parallel" | "await"), taskExpr | postfix ;
+postfix = atom, {args | ".", (IDENT | args) | "[", expr, [",", expr], "]"} ;
+args = "(", [items], ")" ;
+items = expr, {",", expr}, [","] ;
+sized = "[", "$", "size", ":", expr, "]" ;
+atom = sized | "read", STRING | IDENT | INT | FLOAT | STRING | "None" | "true" | "false" | "(", expr, ")" | "[", [items], "]" | dictionary ;
+dictionary = "{", [pair, {",", pair}, [","]], "}" ;
+pair = expr, ":", expr ;
+(* Для lambda требуется lookahead до =>. Слева от assignOp допускается только
+   переменная, поле либо индекс. Для STRING отдельный режим сканирует
+   литеральные части, $IDENT и вложенные выражения в фигурных скобках. *)

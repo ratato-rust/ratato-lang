@@ -1,0 +1,266 @@
+from std.text import codepoint
+
+# Позиции считаются в символах. На границе с компилятором они переводятся в байты UTF-8.
+class Tok(tag, text, a, b) {}
+class Scan(tokens, errors, braces, depth) {}
+
+fn tokens() {
+    xs = [Tok("", "", 0, 0)]
+    xs.pop()
+    return xs
+}
+
+fn ints() {
+    xs = [0]
+    xs.pop()
+    return xs
+}
+
+fn names() {
+    xs = [""]
+    xs.pop()
+    return xs
+}
+
+fn digit(n) { return n >= 48 and n <= 57 }
+fn letter(n) {
+    return n == 95 or (n >= 65 and n <= 90) or (n >= 97 and n <= 122)
+}
+fn space(n) {
+    return (n >= 9 and n <= 13) or n == 32 or n == 133 or n == 160 or n == 5760 or
+        (n >= 8192 and n <= 8202) or n == 8232 or n == 8233 or n == 8239 or n == 8287 or n == 12288
+}
+fn has(xs, word) {
+    for x in xs { if word == x { return true } }
+    return false
+}
+fn assign(op) { return has(["=", "+=", "-=", "*=", "/=", "//=", "%=", "**="], op) }
+fn power(op) {
+    if op == "=>" {return 1}
+    if op == "or" or op == "||" {return 2}
+    if op == "and" or op == "&&" {return 3}
+    if has(["==", "!=", "<", ">", "<=", ">="], op) {return 5}
+    if op == "+" or op == "-" {return 6}
+    if has(["*", "/", "//", "%"], op) {return 7}
+    if op == "**" {return 9}
+    return 0
+}
+fn spelling(t) {
+    if t.tag=="String" {return "<STRING>"}
+    return t.text
+}
+fn previous(xs) {return xs[xs.length-1]}
+fn boundary(q, a, b, force) {
+    if q.tokens.length == 0 {return}
+    t = previous(q.tokens)
+    if t.tag == "Eos" {return}
+    if t.tag != "ExprEnd" and has(["{", "}", ":"], spelling(t)) {return}
+    if force or (not assign(spelling(t)) and power(spelling(t)) == 0 and spelling(t) != ",") {
+        q.tokens.push(Tok("Eos","<EOS>",a,b))
+    }
+}
+fn scanString(q, chars, codes, start) {
+    template = chars[start] == "}"
+    if template {
+        q.braces.pop()
+        if q.depth > 0 {q.depth -= 1}
+        q.tokens.push(Tok("Symbol","<END_EXPR>",start,start+1))
+    }
+    i = start+1
+    part = i
+    text = ""
+    while chars[i] != "" and codes[i] != 10 and codes[i] != 13 {
+        c = chars[i]
+        if c == "\"" {
+            if template {
+                if i > part {q.tokens.push(Tok("Piece",text,part,i))}
+                q.tokens.push(Tok("Symbol","<END_STR>",i,i+1))
+            } else {
+                q.tokens.push(Tok("String",text,start,i+1))
+            }
+            return i+1
+        }
+        if c == "\\" {
+            i += 1
+            ch = chars[i]
+            if ch == "n" {text += "\n"}
+            else if ch == "t" {text += "\t"}
+            else if ch == "\\" or ch == "\"" or ch == "\$" {text += ch}
+            else {
+                q.errors.push(Tok("E004","",i-1,i))
+                if q.errors.length >= 20 {return i}
+                continue
+            }
+            i += 1
+            continue
+        }
+        if c == "\$" {
+            if not template {
+                q.tokens.push(Tok("Template","<STR>",start,start+1))
+                template = true
+            }
+            if i > part {q.tokens.push(Tok("Piece",text,part,i))}
+            text = ""
+            if chars[i+1] == "{" {
+                q.tokens.push(Tok("Symbol","<EXPR>",i,i+2))
+                q.braces.push(Tok("interp","",i,i+2))
+                q.depth += 1
+                return i+2
+            }
+            i += 1
+            if not letter(codes[i]) {
+                q.errors.push(Tok("E005","",i-1,i))
+                if q.errors.length >= 20 {return i}
+            } else {
+                j = i
+                word = ""
+                while letter(codes[i]) or digit(codes[i]) {
+                    word += chars[i]
+                    i += 1
+                }
+                q.tokens.push(Tok("Ident",word,j,i))
+            }
+            part = i
+        } else {
+            text += c
+            i += 1
+        }
+    }
+    q.errors.push(Tok("E003","",start,start+1))
+    return i
+}
+fn lex(source) {
+    q = Scan(tokens(),tokens(),tokens(),0)
+    chars = names()
+    codes = ints()
+    for ch in source {
+        chars.push(ch)
+        codes.push(codepoint(ch))
+    }
+    size = chars.length
+    for pad in range(3) {
+        chars.push("")
+        codes.push(-1)
+    }
+    keywords = ["fn","async","return","true","false","None","and","or","not","await",
+        "if","else","while","for","in","class","import","from","as","break","continue",
+        "assert","try","except","finally","switch","case","default","test"]
+    pairs = ["**","//","=>","==","!=","<=",">=","&&","||","+=","-=","*=","/=","%="]
+    i = 0
+    while i < size and q.errors.length < 20 {
+        a = i
+        c = chars[i]
+        n = codes[i]
+        i += 1
+        if n == 10 or n == 13 {
+            if n == 13 and codes[i] == 10 {i += 1}
+            if q.depth == 0 {boundary(q,a,i,false)}
+            continue
+        }
+        if space(n) {continue}
+        if c == "#" {
+            while i < size and codes[i] != 10 and codes[i] != 13 {i += 1}
+            continue
+        }
+        if c == "/" and chars[i] == "*" {
+            i += 1
+            while i < size and not (chars[i] == "*" and chars[i+1] == "/") {
+                if codes[i] == 10 and q.depth == 0 {
+                    start = i
+                    if codes[i-1] == 13 {start -= 1}
+                    boundary(q,start,i+1,false)
+                }
+                i += 1
+            }
+            if i == size {q.errors.push(Tok("E002","",a,size))}
+            else {i += 2}
+            continue
+        }
+        if c == "\"" or (c == "}" and q.braces.length > 0 and previous(q.braces).tag == "interp") {
+            i = scanString(q,chars,codes,a)
+            continue
+        }
+        tag = "Symbol"
+        text = c
+        if digit(n) {
+            tag = "Int"
+            while digit(codes[i]) {
+                text += chars[i]
+                i += 1
+            }
+            if chars[i] == "." and digit(codes[i+1]) {
+                tag = "Float"
+                text += "."
+                i += 1
+                while digit(codes[i]) {
+                    text += chars[i]
+                    i += 1
+                }
+            }
+        } else if letter(n) {
+            tag = "Ident"
+            while letter(codes[i]) or digit(codes[i]) {
+                text += chars[i]
+                i += 1
+            }
+            if has(keywords,text) {tag = "Keyword"}
+        } else {
+            if chars[i] != "" and has(pairs,c+chars[i]) {
+                text += chars[i]
+                i += 1
+                if (text == "**" or text == "//") and chars[i] == "=" {
+                    text += "="
+                    i += 1
+                }
+            } else if not has("()[]{}:.,+-*/%=<>!",c) and c+chars[i] != "\$s" {
+                q.errors.push(Tok("E001","",a,i))
+                continue
+            }
+            if c == "(" or c == "[" {q.depth += 1}
+            if (c == ")" or c == "]") and q.depth > 0 {q.depth -= 1}
+            if c == "{" {
+                last = ""
+                if q.tokens.length > 0 {last = spelling(previous(q.tokens))}
+                # После ", i++" открывается тело цикла, а не словарь.
+                count = q.tokens.length
+                if last == "+" and count >= 4 and spelling(q.tokens[count-2]) == "+" and q.tokens[count-3].tag == "Ident" and spelling(q.tokens[count-4]) == "," {
+                    last = ""
+                }
+                if last == "=>" {
+                    q.braces.push(Tok("lambda","",q.depth,0))
+                    q.depth = 0
+                } else if assign(last) or power(last)>0 or has(["(","[",",",":","return","in","case","switch","<EXPR>"],last) {
+                    q.braces.push(Tok("dict","",0,0))
+                    q.depth += 1
+                } else {q.braces.push(Tok("block","",0,0))}
+            }
+            if c == "}" {
+                brace = Tok("block","",0,0)
+                if q.braces.length>0 {
+                    brace = previous(q.braces)
+                    q.braces.pop()
+                }
+                if brace.tag == "dict" {
+                    tag = "ExprEnd"
+                    if q.depth>0 {q.depth -= 1}
+                } else {
+                    boundary(q,a,a,true)
+                    q.depth = brace.a
+                    if brace.tag == "lambda" {tag = "ExprEnd"}
+                }
+            }
+        }
+        q.tokens.push(Tok(tag,text,a,i))
+    }
+    for brace in q.braces {
+        if brace.tag == "interp" {
+            errors = [Tok("E005","close",brace.a,brace.b)]
+            for e in q.errors {errors.push(e)}
+            q.errors = errors
+            break
+        }
+    }
+    boundary(q,size,size,true)
+    q.tokens.push(Tok("Eof","",size,size))
+    return q
+}

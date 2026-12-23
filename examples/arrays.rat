@@ -1,0 +1,11 @@
+# 30 случайных чисел от 1 до 500
+numbers = [$size:30]
+numbers.random(1, 500).sort("Быстрая")
+println numbers
+
+# 20 точек. Сортируем по x, сохраняя y каждой точки.
+points[,] = [$size:20]
+points.random(1, 500).(-100, 100).sort("Расчёской")
+for point in points {
+    println point
+}

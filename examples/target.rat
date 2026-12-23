@@ -1,0 +1,24 @@
+# Цель после этапов 05–08 и 10
+class User(name, age) {
+    fn isAdult() {
+        if age >= 18{
+            print("Возраст не подходящий")
+        }
+        return age
+    }
+}
+
+fn main() {
+    users = [User("Alex", 20), User("Anna", 17)]
+    adults = users.filter(user => user.isAdult())
+    for user in adults {
+        print("Привет, ${user.name}!")
+    }
+}
+
+test "граница" {
+    assert User("Alex", 18).isAdult()
+    if User("Anna", 17).isAdult(){
+        print("Не подходящий возраст")
+    }
+}

@@ -1,0 +1,9 @@
+name = read "Как тебя зовут? "
+println "Привет, $name!"
+
+answer = read "Сколько будет 2 + 3? "
+if answer == "5" {
+    println "Верно!"
+} else {
+    println "Ответ — 5"
+}

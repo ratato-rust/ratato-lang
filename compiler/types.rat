@@ -1,0 +1,612 @@
+from rows import Row, row, numbers, strings, rows, add, last, contains
+
+# Типы храним в общей таблице. Один номер может встречаться в сотнях выражений.
+class Checker(input, functions, classes, types, cases, depth, variables, errors, intType, floatType, boolType, strType, unitType, jsonType) {}
+class Case(fnId, arguments, locals, result, answers) {}
+class Flow(known) {}
+
+fn error(c,pos,reason) {
+    c.errors.push(row(reason,pos))
+    assert false
+}
+fn copyNumbers(xs) {
+    result = numbers()
+    for x in xs {result.push(x)}
+    return result
+}
+fn indexOf(xs,value) {
+    for i in range(xs.length) {
+        if xs[i] == value {return i}
+    }
+    return -1
+}
+fn functionAt(c,id) {return c.input[c.functions[id]]}
+fn fresh(c) {
+    variable = row("Var",0)
+    variable.b = c.variables
+    c.variables += 1
+    return add(c.types,variable)
+}
+fn wrap(c,tag,inner) {
+    return add(c.types,Row(tag,"",0,-1,-1,[inner],strings()))
+}
+fn root(c,id) {
+    current = id
+    while c.types[current].tag == "Var" and c.types[current].a >= 0 {
+        current = c.types[current].a
+    }
+    return current
+}
+fn normalize(c,id) {
+    actual = root(c,id)
+    t = c.types[actual]
+    if t.kids.length == 0 {return actual}
+    changed = false
+    parts = numbers()
+    for part in t.kids {
+        value = normalize(c,part)
+        if value != part {changed = true}
+        parts.push(value)
+    }
+    if not changed {return actual}
+    return add(c.types,Row(t.tag,"",0,t.a,t.b,parts,t.words))
+}
+fn occurs(c,variable,id) {
+    if id == variable {return true}
+    for child in c.types[id].kids {
+        if occurs(c,variable,child) {return true}
+    }
+    return false
+}
+fn sameTypes(c,left,right) {
+    if left.length != right.length {return false}
+    for i in range(left.length) {
+        if left[i] == right[i] {continue}
+        a = c.types[left[i]]
+        b = c.types[right[i]]
+        if a.tag != b.tag or a.tag == "Var" or a.a != b.a or a.words != b.words {return false}
+        if not sameTypes(c,a.kids,b.kids) {return false}
+    }
+    return true
+}
+# Если тип переменной ещё неизвестен, запоминаем его при первом использовании.
+fn equal(c,left,right,pos,reason) {
+    x = normalize(c,left)
+    y = normalize(c,right)
+    if x == y {return}
+    a = c.types[x]
+    b = c.types[y]
+    if a.tag == "Var" or b.tag == "Var" {
+        if a.tag != "Var" {
+            x = y
+            y = normalize(c,left)
+        }
+        if occurs(c,x,y) {
+            if reason == "override" {error(c,pos,reason)}
+            error(c,pos,"cycle")
+        }
+        c.types[x].a = y
+        return
+    }
+    if a.tag != b.tag or a.a != b.a or a.words != b.words or a.kids.length != b.kids.length {
+        error(c,pos,reason)
+    }
+    if a.tag == "Closure" {
+        if not sameTypes(c,a.kids,b.kids) {error(c,pos,reason)}
+        return
+    }
+    for i in range(a.kids.length) {equal(c,a.kids[i],b.kids[i],pos,reason)}
+}
+fn numeric(c,t) {return t == c.intType or t == c.floatType}
+fn binary(c,left,op,right,pos) {
+    a = left
+    b = right
+    if op == "==" or op == "!=" {
+        if not (numeric(c,a) and numeric(c,b)) {equal(c,a,b,pos,"compare")}
+        return c.boolType
+    }
+    if c.types[a].tag == "Optional" or c.types[b].tag == "Optional" {error(c,pos,"optional")}
+    if contains(["and","or","&&","||"],op) {
+        equal(c,a,c.boolType,pos,"bool")
+        equal(c,b,c.boolType,pos,"bool")
+        return c.boolType
+    }
+    if c.types[a].tag == "Var" or c.types[b].tag == "Var" {
+        equal(c,a,b,pos,"operands")
+        a = normalize(c,a)
+        b = normalize(c,b)
+    }
+    if a == c.strType and b == c.strType and op == "+" {return c.strType}
+    if not numeric(c,a) or not numeric(c,b) {error(c,pos,"bad")}
+    if contains(["<",">","<=",">="],op) {return c.boolType}
+    if op == "**" and b == c.floatType {error(c,pos,"bad")}
+    if op == "/" or a == c.floatType or b == c.floatType {return c.floatType}
+    return c.intType
+}
+fn native(c,op,args,pos) {
+    if op == "Random" {return c.floatType}
+    if op == "Input" {
+        if args.length == 0 or args[0] == c.strType {return c.strType}
+        error(c,pos,"prompt")
+    }
+    a = args[0]
+    if contains(["Sqrt","Sin","Cos","PySqrt","PySin","PyCos"],op) and numeric(c,a) {return c.floatType}
+    if op == "Seed" and a == c.intType {return c.unitType}
+    if op == "RandInt" and a == c.intType and args[1] == c.intType {return c.intType}
+    if op == "Write" and a == c.strType and args[1] == c.strType {return c.unitType}
+    if op == "Read" and a == c.strType {return c.strType}
+    if op == "Codepoint" and a == c.strType {return c.intType}
+    if op == "Parse" and a == c.strType {return c.jsonType}
+    if op == "Stringify" {
+        t = c.types[a]
+        while contains(["List","Dict","Optional"],t.tag) {t = c.types[t.kids[0]]}
+        if not contains(["Task","Object","Closure","Unit"],t.tag) {return c.strType}
+    }
+    error(c,pos,"native")
+    return -1
+}
+fn builtin(c,op,args,pos) {
+    if op == "List" or op == "Dict" {
+        elem = fresh(c)
+        for i in range(args.length) {
+            if args[i] == c.unitType {error(c,pos,"item")}
+            if op == "Dict" and i % 2 == 0 {equal(c,args[i],c.strType,pos,"key")}
+            else {equal(c,elem,args[i],pos,"elements")}
+        }
+        return wrap(c,op,elem)
+    }
+    if op == "Format" {
+        for t in args {
+            if c.types[t].tag == "Optional" {error(c,pos,"optional")}
+            if t == c.unitType {error(c,pos,"item")}
+        }
+        return c.strType
+    }
+    base = c.types[normalize(c,args[0])]
+    key = c.intType
+    elem = c.strType
+    if base.tag == "Optional" {error(c,pos,"optional")}
+    if base.tag == "Dict" {key = c.strType}
+    if base.tag == "List" or base.tag == "Dict" {elem = base.kids[0]}
+    else if base.tag != "Str" {error(c,pos,"item")}
+    if op == "Length" {return c.intType}
+    if op == "Snapshot" {
+        if base.tag == "Dict" {elem = c.strType}
+        return wrap(c,"List",elem)
+    }
+    if op == "Pop" {return wrap(c,"Optional",elem)}
+    if op == "Push" {
+        if args[1] == c.unitType {error(c,pos,"item")}
+        equal(c,elem,args[1],pos,"push")
+        return c.unitType
+    }
+    equal(c,args[1],key,pos,"index")
+    if op == "Get" {return elem}
+    if base.tag == "Str" or args[2] == c.unitType {error(c,pos,"item")}
+    equal(c,elem,args[2],pos,"set")
+    return c.unitType
+}
+
+# У одной функции может быть несколько вариантов для разных типов аргументов.
+fn instance(c,id,args) {
+    for i in range(c.cases.length) {
+        known = c.cases[i]
+        if known.fnId == id and sameTypes(c,known.arguments,args) {return i}
+    }
+    f = functionAt(c,id)
+    if c.depth >= 48 or c.cases.length >= 1024 {error(c,f.pos,"limit")}
+    params = f.kids[0]
+    if args.length != params + f.kids.length - 1 {error(c,f.pos,"arity")}
+    locals = numbers()
+    for i in range(params) {locals.push(args[i])}
+    while locals.length < f.a {locals.push(fresh(c))}
+    for i in range(1,f.kids.length) {locals[f.kids[i]] = args[params+i-1]}
+    work = Case(id,args,locals,fresh(c),rows())
+    index = add(c.cases,work)
+    c.depth += 1
+    done = block(c,work,f.b,Flow(numbers()))
+    c.depth -= 1
+    if not done {equal(c,work.result,c.unitType,f.pos,"paths")}
+    return index
+}
+fn callback(c,callee,args,pos) {
+    t = c.types[callee]
+    if t.tag != "Closure" {error(c,pos,"bad")}
+    if functionAt(c,t.a).kids[0] != args.length {error(c,pos,"arity")}
+    for captured in t.kids {args.push(captured)}
+    return instance(c,t.a,args)
+}
+fn resultOf(c,answer,target) {
+    answer.b = target
+    work = c.cases[target]
+    if functionAt(c,work.fnId).text == "async" {return wrap(c,"Task",work.result)}
+    return work.result
+}
+fn listMethod(c,e,answer,receiver,args) {
+    op = e.text
+    pos = e.pos
+    elem = c.types[receiver].kids[0]
+    if op == "pop" or op == "push" {
+        if op == "pop" and args.length == 0 {return builtin(c,"Pop",[receiver],pos)}
+        if op == "push" and args.length == 1 {return builtin(c,"Push",[receiver,args[0]],pos)}
+        error(c,pos,"arity")
+    }
+    if not contains(["map","filter","reduce","#parallel"],op) {error(c,pos,"method")}
+    params = numbers()
+    if op == "reduce" {
+        if args.length != 2 {error(c,pos,"arity")}
+        if c.types[args[0]].tag == "Closure" and c.types[args[1]].tag != "Closure" {
+            args = [args[1],args[0]]
+        }
+        params.push(args[0])
+    } else if args.length != 1 {error(c,pos,"arity")}
+    params.push(elem)
+    answer.b = callback(c,last(args),params,pos)
+    work = c.cases[answer.b]
+    if functionAt(c,work.fnId).text == "async" {error(c,pos,"asyncMap")}
+    if op == "#parallel" {checkCaptures(c,work.fnId,pos)}
+    result = normalize(c,work.result)
+    if op == "filter" {
+        equal(c,result,c.boolType,pos,"filter")
+        return receiver
+    }
+    if op == "reduce" {
+        equal(c,result,args[0],pos,"reduce")
+        return args[0]
+    }
+    if result == c.unitType {error(c,pos,"bad")}
+    return wrap(c,"List",result)
+}
+fn method(c,e,answer,receiver,args) {
+    t = c.types[receiver]
+    if t.tag == "List" {return listMethod(c,e,answer,receiver,args)}
+    if t.tag == "Optional" {error(c,e.pos,"optional")}
+    if t.tag != "Object" {error(c,e.pos,"method")}
+    layout = c.input[c.classes[t.a]]
+    at = indexOf(layout.words,e.text)
+    if at < 0 {error(c,e.pos,"method")}
+    id = layout.kids[at]
+    values = [receiver]
+    for arg in args {values.push(arg)}
+    if values.length != functionAt(c,id).kids[0] {error(c,e.pos,"arity")}
+    target = instance(c,id,values)
+    links = c.input[layout.a].kids
+    while true {
+        parent = -1
+        for i in range(0,links.length,2) {
+            if links[i] == id {parent = links[i+1]}
+        }
+        if parent < 0 {break}
+        prev = instance(c,parent,values)
+        equal(c,c.cases[target].result,c.cases[prev].result,e.pos,"override")
+        id = parent
+    }
+    return resultOf(c,answer,target)
+}
+fn unary(c,work,e,value) {
+    op = e.text
+    t = c.types[value]
+    if op == "sleep" {
+        equal(c,value,c.intType,e.pos,"sleep")
+        return wrap(c,"Task",c.unitType)
+    }
+    if op == "await" or op == "cancel" {
+        if t.tag != "Task" {error(c,e.pos,"task")}
+        if op == "cancel" {return c.unitType}
+        return t.kids[0]
+    }
+    if op == "parallel" {
+        if not contains(["Call","Invoke"],c.input[e.a].tag) {error(c,e.pos,"call")}
+        if t.tag == "Task" {error(c,e.pos,"twice")}
+        target = last(work.answers).b
+        checkCaptures(c,c.cases[target].fnId,e.pos)
+        return wrap(c,"Task",value)
+    }
+    if op == "!" or op == "not" {
+        equal(c,value,c.boolType,e.pos,"notBool")
+        return c.boolType
+    }
+    if numeric(c,value) {return value}
+    if t.tag == "Optional" {error(c,e.pos,"optional")}
+    error(c,e.pos,"bad")
+    return -1
+}
+fn arguments(c,work,ids,flow) {
+    result = numbers()
+    for id in ids {result.push(expression(c,work,id,flow))}
+    return result
+}
+fn infer(c,work,e,answer,flow) {
+    tag = e.tag
+    pos = e.pos
+    if tag == "Literal" {
+        if e.text == "None" {return wrap(c,"Optional",fresh(c))}
+        for i in range(6) {
+            if c.types[i].tag == e.text {return i}
+        }
+        error(c,pos,"bad")
+    }
+    if tag == "Load" {
+        value = normalize(c,work.locals[e.a])
+        t = c.types[value]
+        if t.tag == "Optional" and contains(flow.known,e.a) {return t.kids[0]}
+        return value
+    }
+    if tag == "Closure" {
+        env = numbers()
+        for slot in e.kids {env.push(normalize(c,work.locals[slot]))}
+        return add(c.types,Row("Closure","",0,e.a,-1,env,strings()))
+    }
+    if tag == "New" {
+        fields = numbers()
+        names = strings()
+        if e.b >= 0 {
+            parent = c.types[expression(c,work,e.b,flow)]
+            if parent.tag != "Object" {error(c,pos,"bad")}
+            fields = copyNumbers(parent.kids)
+            for name in parent.words {names.push(name)}
+        }
+        for i in range(e.kids.length) {
+            value = expression(c,work,e.kids[i],flow)
+            at = indexOf(names,e.words[i])
+            if at >= 0 {equal(c,fields[at],value,pos,"parentField")}
+            else {
+                names.push(e.words[i])
+                fields.push(value)
+            }
+        }
+        return add(c.types,Row("Object","",0,e.a,-1,fields,names))
+    }
+    if tag == "Native" or tag == "Builtin" or tag == "Call" {
+        args = arguments(c,work,e.kids,flow)
+        if tag == "Native" {return native(c,e.text,args,pos)}
+        if tag == "Builtin" {return builtin(c,e.text,args,pos)}
+        target = e.a
+        if e.b >= 0 and args.length > 0 {
+            receiver = c.types[args[0]]
+            if receiver.tag == "List" and c.types[receiver.kids[0]].tag == "List" {target = e.b}
+        }
+        return resultOf(c,answer,instance(c,target,args))
+    }
+    a = expression(c,work,e.a,flow)
+    base = c.types[a]
+    if tag == "Binary" {return binary(c,a,e.text,expression(c,work,e.b,flow),pos)}
+    if tag == "Unary" {return unary(c,work,e,a)}
+    if tag == "Invoke" or tag == "Method" {
+        args = arguments(c,work,e.kids,flow)
+        if tag == "Method" {return method(c,e,answer,a,args)}
+        return resultOf(c,answer,callback(c,a,args,pos))
+    }
+    if base.tag == "Optional" {error(c,pos,"optional")}
+    if tag == "Print" or tag == "PrintInline" {
+        if base.tag == "Task" {error(c,pos,"wait")}
+        if base.tag == "Unit" {error(c,pos,"bad")}
+        return c.unitType
+    }
+    if tag == "Field" and (e.text == "length" or e.text == "Lentgh") and base.tag != "Object" {
+        return builtin(c,"Length",[a],pos)
+    }
+    if base.tag != "Object" {error(c,pos,"bad")}
+    at = indexOf(base.words,e.text)
+    if at < 0 {error(c,pos,"field")}
+    if tag == "Write" {
+        equal(c,base.kids[at],expression(c,work,e.b,flow),pos,"write")
+        return c.unitType
+    }
+    return base.kids[at]
+}
+fn expression(c,work,id,flow) {
+    e = c.input[id]
+    if c.depth >= 72 {error(c,e.pos,"depth")}
+    c.depth += 1
+    answer = row("Expression",id)
+    answer.a = normalize(c,infer(c,work,e,answer,flow))
+    work.answers.push(answer)
+    c.depth -= 1
+    return answer.a
+}
+fn children(c,s) {
+    ids = numbers()
+    if s.tag == "If" {return s.kids}
+    if s.tag == "While" or s.tag == "For" {return [s.b]}
+    if s.tag == "Try" {ids.push(s.a)}
+    if s.tag == "Try" or s.tag == "Switch" {
+        for id in s.kids {ids.push(c.input[id].b)}
+    }
+    if s.tag == "Try" {ids.push(s.b)}
+    return ids
+}
+fn writes(c,slots,id) {
+    for index in c.input[id].kids {
+        s = c.input[index]
+        if (s.tag == "Store" or s.tag == "Bind") and contains(slots,s.a) {return true}
+        if s.tag == "Eval" {
+            e = c.input[s.a]
+            base = -1
+            if e.tag == "Write" or (e.tag == "Method" and contains(["push","pop"],e.text)) {base = e.a}
+            if e.tag == "Builtin" and e.text == "Set" {base = e.kids[0]}
+            if base >= 0 and c.input[base].tag == "Load" and contains(slots,c.input[base].a) {return true}
+        }
+        for child in children(c,s) {
+            if writes(c,slots,child) {return true}
+        }
+    }
+    return false
+}
+fn checkCaptures(c,id,pos) {
+    f = functionAt(c,id)
+    if f.kids.length == 1 {return}
+    slots = numbers()
+    for i in range(1,f.kids.length) {slots.push(f.kids[i])}
+    if writes(c,slots,f.b) {error(c,pos,"capture")}
+}
+fn hasBreak(c,id) {
+    for index in c.input[id].kids {
+        s = c.input[index]
+        if s.tag == "Break" {return true}
+        if s.tag == "If" or s.tag == "Try" {
+            for child in children(c,s) {
+                if child != s.b and hasBreak(c,child) {return true}
+            }
+        }
+    }
+    return false
+}
+# После записи в переменную прежняя проверка на None уже недостаточна.
+fn forget(flow,slot) {
+    if not contains(flow.known,slot) {return}
+    updated = numbers()
+    for x in flow.known {
+        if x != slot {updated.push(x)}
+    }
+    flow.known = updated
+}
+fn invalidate(c,flow,id) {
+    if flow.known.length == 0 {return}
+    for index in c.input[id].kids {
+        s = c.input[index]
+        if s.tag == "Store" or s.tag == "Bind" {forget(flow,s.a)}
+        for child in children(c,s) {invalidate(c,flow,child)}
+    }
+}
+fn narrow(c,flow,id,op) {
+    e = c.input[id]
+    if e.tag == "Binary" and e.text == op {
+        left = c.input[e.a]
+        right = c.input[e.b]
+        if left.tag == "Load" and right.tag == "Literal" and right.text == "None" {
+            if not contains(flow.known,left.a) {flow.known.push(left.a)}
+        }
+    }
+}
+fn statement(c,work,s,flow) {
+    pos = s.pos
+    tag = s.tag
+    if tag == "Eval" or tag == "Assert" {
+        value = expression(c,work,s.a,flow)
+        if tag == "Assert" {equal(c,value,c.boolType,pos,"assertBool")}
+    } else if tag == "Return" {
+        value = c.unitType
+        if s.a >= 0 {value = expression(c,work,s.a,flow)}
+        equal(c,work.result,value,pos,"returnType")
+        return true
+    } else if tag == "Bind" or tag == "Store" {
+        value = expression(c,work,s.b,flow)
+        target = normalize(c,work.locals[s.a])
+        if c.types[target].tag == "Optional" and c.types[value].tag != "Optional" {
+            target = c.types[target].kids[0]
+        }
+        equal(c,target,value,pos,"assign")
+        forget(flow,s.a)
+    } else if tag == "For" or tag == "While" {
+        if tag == "For" {
+            for id in s.kids {
+                equal(c,expression(c,work,id,flow),c.intType,c.input[id].pos,"range")
+            }
+            equal(c,work.locals[s.a],c.intType,pos,"counter")
+        }
+        invalidate(c,flow,s.b)
+        inner = Flow(copyNumbers(flow.known))
+        if tag == "While" {
+            equal(c,expression(c,work,s.a,flow),c.boolType,pos,"whileBool")
+            narrow(c,inner,s.a,"!=")
+        }
+        c.depth += 1
+        block(c,work,s.b,inner)
+        c.depth -= 1
+    } else if tag == "If" {
+        equal(c,expression(c,work,s.a,flow),c.boolType,pos,"ifBool")
+        other = Flow(copyNumbers(flow.known))
+        narrow(c,flow,s.a,"!=")
+        narrow(c,other,s.a,"==")
+        c.depth += 1
+        yes = block(c,work,s.kids[0],flow)
+        no = block(c,work,s.kids[1],other)
+        c.depth -= 1
+        if yes {flow.known = other.known}
+        else if not no {
+            for slot in flow.known {
+                if not contains(other.known,slot) {forget(flow,slot)}
+            }
+        }
+        return yes and no
+    } else if tag == "Try" {
+        c.depth += 1
+        done = block(c,work,s.a,Flow(copyNumbers(flow.known)))
+        invalidate(c,flow,s.a)
+        for id in s.kids {
+            h = c.input[id]
+            if h.a >= 0 {work.locals[h.a] = c.strType}
+            done = block(c,work,h.b,Flow(copyNumbers(flow.known))) and done
+            invalidate(c,flow,h.b)
+        }
+        block(c,work,s.b,flow)
+        c.depth -= 1
+        return done
+    } else if tag == "Switch" {
+        key = expression(c,work,s.a,flow)
+        all = false
+        done = false
+        breaks = false
+        c.depth += 1
+        for id in s.kids {
+            arm = c.input[id]
+            if arm.a < 0 {all = true}
+            else {binary(c,key,"==",expression(c,work,arm.a,flow),c.input[arm.a].pos)}
+            done = block(c,work,arm.b,Flow(copyNumbers(flow.known)))
+            invalidate(c,flow,arm.b)
+            if hasBreak(c,arm.b) {breaks = true}
+        }
+        c.depth -= 1
+        return all and done and not breaks
+    }
+    return false
+}
+fn block(c,work,id,flow) {
+    done = false
+    for index in c.input[id].kids {
+        if statement(c,work,c.input[index],flow) {done = true}
+    }
+    return done
+}
+fn finalType(c,id,pos) {
+    value = normalize(c,id)
+    if c.types[value].tag == "Var" {error(c,pos,"unknown")}
+    return value
+}
+fn check(c,entry) {
+    instance(c,entry,numbers())
+    for i in range(c.functions.length) {
+        f = functionAt(c,i)
+        if f.kids.length == 1 and f.kids[0] == 0 {instance(c,i,numbers())}
+    }
+    output = rows()
+    for work in c.cases {
+        pos = functionAt(c,work.fnId).pos
+        header = row("Instance",pos)
+        header.a = work.fnId
+        for slot in work.locals {header.kids.push(finalType(c,slot,pos))}
+        header.b = finalType(c,work.result,pos)
+        output.push(header)
+        for answer in work.answers {
+            answer.a = finalType(c,answer.a,pos)
+            output.push(answer)
+        }
+    }
+    count = c.types.length
+    for t in output {c.types.push(t)}
+    result = row("Done",0)
+    result.a = count
+    c.types.push(result)
+    return c.types
+}
+fn transform(input) {
+    meta = last(input)
+    types = rows()
+    for tag in ["Int","Float","Bool","Str","Unit","Json"] {types.push(row(tag,0))}
+    cases = [Case(0,numbers(),numbers(),0,rows())]
+    cases.pop()
+    c = Checker(input,meta.kids,input[meta.b].kids,types,cases,0,0,rows(),0,1,2,3,4,5)
+    try {return check(c,meta.a)}
+    except AssertionError {return c.errors}
+}

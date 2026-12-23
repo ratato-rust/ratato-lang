@@ -1,0 +1,117 @@
+/*
+Ратато
+*/
+
+import std.random as rnd
+import std.fs as f
+
+fn math(a, b, c){
+    if a < b{
+        temp = a
+        a = b
+        b = temp
+    }
+
+    print "a: $a, b: $b, c: $c"
+    return a + b - c
+}
+
+
+
+fn main(){
+    name = "rat 🐀"
+    version = 3.0
+    decription = "Язык программирования с простым и понятным синтаксисом!"
+
+    print "$name $version"
+    print "Описание: " + decription
+
+    print ""
+
+    print "Сколько символов в название Ratato?"
+    print "Функции с string значениями"
+
+    a = "Ratato"
+    b = a.length
+
+    print "$a: $b"
+
+    print ""
+
+    print "Математика: "
+    print "Было:"
+    print "a: 2, b: 4, c: 1"
+    print "Стало"
+    c = math(2, 4, 1)
+    print "Ответ: "
+    print "$c"
+
+    print ""
+
+    print "Цикл"
+
+    for n in range(5, 0, -1){
+        total = 1 - n + 1
+        print "$total"
+    }
+
+
+
+    print ""
+    print "Высшая математика"
+    x = x => x * 4
+
+    y = x(5)
+
+    print "$y"
+
+    print ""
+    print "Таймеры"
+
+    time = sleep(2000)
+
+    print"Ждём секунду.."
+    await time
+    print "Секунда прошла"
+
+
+    print""
+    print"Рандом"
+
+    rnd.seed(42)
+    roll = rnd.randint(1, 6)
+    rnd.seed(42)
+    assert roll == rnd.randint(1, 6)
+    print(roll)
+
+    print ""
+    print "Файловая система"
+
+    print"Текстовой формат"
+    try { 
+        f.write("note.txt", "Купите сыра? 🧀") # Записывает файл(если нету, сделает), присв. зн.
+    } except IOError{ print "Файл уже есть" } # Проверка на ошибку(если файл есть)
+    
+        print(f.read("note.txt")) # Чтение файла
+
+    print ""
+
+    print "JSoN формат"
+    try {
+        f.write("log.json", "Пусто -_-")
+    }
+    except IOError{
+        print "Файл уже есть"
+    }
+    print ""
+
+
+    print(f.read("log.json"))
+
+    
+    print("Проверка")
+
+
+
+
+}

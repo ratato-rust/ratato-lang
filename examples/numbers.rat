@@ -1,0 +1,17 @@
+fn sum(a, b) {
+    return a + b
+}
+
+fn main() {
+    total = sum(4, 5)
+    label = sum("Rata", "to")
+    quotient = -7 // 3
+    remainder = -7 % 3
+    large = 2 ** 100
+    ratio = total / 2
+    value = None
+    value = total
+    if value != None {
+        println(value + 1)
+    }
+}

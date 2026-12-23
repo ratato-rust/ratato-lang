@@ -1,0 +1,7 @@
+from std.math import sqrt
+import std.json as json
+
+fn main() {
+    length = sqrt(3 * 3 + 4 * 4)
+    println(json.stringify({"length": length}))
+}

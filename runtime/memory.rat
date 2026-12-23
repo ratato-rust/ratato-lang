@@ -1,0 +1,13 @@
+from rows import row
+
+# Если свободные ячейки закончились, выдаём следующую страницу номеров.
+# Хост берёт номер с конца списка. Сами объекты создаются по мере надобности.
+fn transform(input) {
+    first = input[0].pos
+    size = 64
+    if first >= 256 {size = 256}
+    if first >= 4096 {size = 1024}
+    page = row("Page", first)
+    for i in range(size) {page.kids.push(first + size - 1 - i)}
+    return [page]
+}

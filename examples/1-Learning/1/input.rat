@@ -1,0 +1,7 @@
+await sleep(1000)
+
+print "Как тебя зовут? "
+
+name = read()
+
+print "Привет, $name"

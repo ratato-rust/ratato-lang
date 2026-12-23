@@ -1,0 +1,22 @@
+import prices as shop
+
+fn main() {
+    try {
+        println(shop.average(300, 2))
+        println(shop.average(0, 0))
+    } except DivisionError {
+        println("Нет покупок")
+    } finally {
+        println("Расчёт завершён")
+    }
+}
+
+test "средний чек" {
+    assert shop.average(300, 2) == 150
+}
+
+test "пустая корзина" {
+    assert throws DivisionError {
+        shop.average(0, 0)
+    }
+}

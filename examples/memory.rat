@@ -1,0 +1,21 @@
+fn makeReader() {
+    names = ["Луна", "Рекс"]
+
+    return () => names[0]
+}
+
+
+fn sum(a, b){ return a + b }
+
+fn Ratato() { print(sum("Ра", "тато")) }
+
+
+fn main() {
+    read = makeReader()
+    for i in range(1000) {
+        numbers = [i, i + 1]
+    }
+    print(read())
+    
+    Ratato()
+}

@@ -1,0 +1,484 @@
+from rows import Row, row, numbers, strings, rows, add, last, contains
+
+# Область хранит имена и номера их ячеек. Новое имя видно после присваивания.
+class Scope(names, slots, pending) {}
+class Frame(base, count, outer, inner, loops, switches, limit, loopLimit) {}
+class Resolver(input, globals, functions, scopes, frames, exprs, blocks, lambdas, errors, owner, ownerFields) {}
+
+fn scope() {return Scope(strings(), numbers(), strings())}
+fn frame(base, count) {return Frame(base, count, numbers(), numbers(), 0, 0, -1, -1)}
+fn problem(r, pos, reason) {
+    r.errors.push(row(reason, pos))
+    assert false
+}
+fn find(list, name) {
+    for i in range(list.length) {
+        if list[i] == name {return i}
+    }
+    return -1
+}
+fn reserve(f) {
+    f.count += 1
+    return f.count - 1
+}
+fn define(s, name, slot) {
+    s.names.push(name)
+    s.slots.push(slot)
+}
+fn lookup(r, name) {
+    i = r.scopes.length
+    while i > 0 {
+        i -= 1
+        s = r.scopes[i]
+        index = find(s.names, name)
+        if index >= 0 {
+            slot = s.slots[index]
+            # Вложенные функции передают дальше одну и ту же ячейку.
+            for f in r.frames {
+                if f.base > i {
+                    at = find(f.outer, slot)
+                    if at < 0 {
+                        at = add(f.outer, slot)
+                        f.inner.push(reserve(f))
+                    }
+                    slot = f.inner[at]
+                }
+            }
+            return slot
+        }
+    }
+    return -1
+}
+fn missing(r, name, pos) {
+    for s in r.scopes {
+        if contains(s.pending, name) {problem(r, pos, "early")}
+    }
+    problem(r, pos, "unknown")
+}
+fn globalName(r, module, name) {
+    for g in r.globals {
+        if g.b == module and g.text == name {return g}
+    }
+    return row("Missing", 0)
+}
+fn load(r, pos, slot) {
+    return add(r.exprs, Row("Load", "", pos, slot, -1, numbers(), strings()))
+}
+fn receiver(r, pos) {
+    slot = lookup(r, "self")
+    if slot < 0 {missing(r, "self", pos)}
+    return load(r, pos, slot)
+}
+fn arguments(r, ids, depth) {
+    result = numbers()
+    for id in ids {result.push(expression(r, id, depth))}
+    return result
+}
+fn call(r, e, depth) {
+    target = r.input[e.a]
+    count = e.kids.length
+    if target.tag == "Field" {
+        base = r.input[target.a]
+        if target.text == "map" and base.tag == "Call" {
+            method = r.input[base.a]
+            if method.tag == "Field" and method.text == "parallel" {
+                if base.kids.length != 0 or count != 1 {problem(r, e.pos, "parallelMap")}
+                return Row("Method", "#parallel", e.pos, expression(r, method.a, depth), -1, arguments(r,e.kids,depth), strings())
+            }
+        }
+        return Row("Method", target.text, e.pos, expression(r,target.a,depth), -1, arguments(r,e.kids,depth), strings())
+    }
+    name = target.text
+    if target.tag != "Name" or lookup(r, name) >= 0 {
+        return Row("Invoke", "", e.pos, expression(r,e.a,depth), -1, arguments(r,e.kids,depth), strings())
+    }
+    if contains(r.owner.words, name) {
+        return Row("Method", name, e.pos, receiver(r,e.pos), -1, arguments(r,e.kids,depth), strings())
+    }
+    g = globalName(r, r.owner.b, name)
+    if g.tag == "Native" {
+        if count != g.kids[0] {problem(r,e.pos,"arity")}
+        return Row("Native", name, e.pos, g.a, -1, arguments(r,e.kids,depth), strings())
+    }
+    if g.tag == "Missing" {
+        if name == "sleep" or name == "cancel" {
+            if count != 1 {problem(r,e.pos,"one")}
+            return Row("Unary", name, e.pos, expression(r,e.kids[0],depth), -1, numbers(), strings())
+        }
+        if name == "read" {
+            if count > 1 {problem(r,e.pos,"read")}
+            return Row("Native", name, e.pos, -1, -1, arguments(r,e.kids,depth), strings())
+        }
+        if (name == "print" or name == "println") and count == 1 {
+            tag = "Print"
+            if name == "print" {tag = "PrintInline"}
+            return Row(tag, "", e.pos, expression(r,e.kids[0],depth), -1, numbers(), strings())
+        }
+        missing(r,name,target.pos)
+    }
+    if count != r.functions[g.a].words.length {problem(r,e.pos,"arity")}
+    return Row("Call", name, e.pos, g.a, -1, arguments(r,e.kids,depth), strings())
+}
+fn expression(r, id, depth) {
+    e = r.input[id]
+    if depth >= 64 {problem(r,e.pos,"deep")}
+    d = depth + 1
+    n = Row(e.tag,e.text,e.pos,e.a,e.b,e.kids,e.words)
+    if e.tag == "Name" {
+        slot = lookup(r,e.text)
+        if slot >= 0 {return load(r,e.pos,slot)}
+        if contains(r.ownerFields, e.text) {
+            n.tag = "Field"
+            n.a = receiver(r,e.pos)
+        } else {
+            g = globalName(r,r.owner.b,e.text)
+            if g.tag == "Missing" and e.text == "read" {
+                return add(r.exprs,Row("Native","read",e.pos,-1,-1,numbers(),strings()))
+            }
+            if g.tag != "Function" {missing(r,e.text,e.pos)}
+            n.tag = "Closure"
+            n.a = g.a
+        }
+    } else if e.tag == "Lambda" {
+        f = resolveFunction(r,e)
+        n.tag = "Closure"
+        n.a = r.functions.length + add(r.lambdas,f)
+        n.kids = last(r.frames).outer
+        r.frames.pop()
+    } else if e.tag == "Group" {
+        return expression(r,e.a,d)
+    } else if e.tag == "Call" {
+        n = call(r,e,d)
+    } else if e.tag == "Unary" or e.tag == "Field" {
+        n.a = expression(r,e.a,d)
+    } else if e.tag == "Binary" {
+        if e.text == "=>" {problem(r,e.pos,"unsupported")}
+        n.a = expression(r,e.a,d)
+        n.b = expression(r,e.b,d)
+    } else if e.tag == "New" or e.tag == "Builtin" {
+        if e.tag == "New" and e.b >= 0 {n.b = expression(r,e.b,d)}
+        n.kids = arguments(r,e.kids,d)
+    }
+    return add(r.exprs,n)
+}
+fn save(r, out, pos, value) {
+    slot = reserve(last(r.frames))
+    out.push(add(r.blocks,Row("Store","",pos,slot,value,numbers(),strings())))
+    return slot
+}
+fn assign(r, out, s) {
+    target = r.input[s.a]
+    pos = s.pos
+    left = -1
+    result = row("Eval",pos)
+    if target.tag == "Builtin" {
+        obj = expression(r,target.kids[0],0)
+        key = expression(r,target.kids[1],0)
+        if s.text != "" {
+            saved = save(r,out,pos,obj)
+            index = save(r,out,pos,key)
+            obj = load(r,pos,saved)
+            key = load(r,pos,index)
+            left = add(r.exprs,Row("Builtin","Get",pos,-1,-1,[obj,key],strings()))
+        }
+        value = rightSide(r,s,left)
+        result.a = add(r.exprs,Row("Builtin","Set",pos,-1,-1,[obj,key,value],strings()))
+        return result
+    }
+    name = target.text
+    if target.tag == "Field" or (contains(r.ownerFields,name) and lookup(r,name) < 0) {
+        obj = -1
+        if target.tag == "Field" {obj = expression(r,target.a,0)}
+        else {obj = receiver(r,pos)}
+        if s.text != "" {
+            obj = load(r,pos,save(r,out,pos,obj))
+            left = add(r.exprs,Row("Field",name,pos,obj,-1,numbers(),strings()))
+        }
+        value = rightSide(r,s,left)
+        result.a = add(r.exprs,Row("Write",name,pos,obj,value,numbers(),strings()))
+        return result
+    }
+    if target.tag != "Name" {problem(r,pos,"unsupported")}
+    slot = lookup(r,name)
+    if s.text != "" {left = expression(r,s.a,0)}
+    result.b = rightSide(r,s,left)
+    result.tag = "Store"
+    if slot < 0 {
+        result.tag = "Bind"
+        slot = reserve(last(r.frames))
+        define(last(r.scopes),name,slot)
+    }
+    result.a = slot
+    return result
+}
+fn rightSide(r,s,left) {
+    value = expression(r,s.b,0)
+    if left < 0 {return value}
+    return add(r.exprs,Row("Binary",s.text,s.pos,left,value,numbers(),strings()))
+}
+fn forLoop(r,out,s) {
+    source = r.input[s.a]
+    pos = s.pos
+    bounds = numbers()
+    snapshot = -1
+    if source.tag == "Call" and r.input[source.a].tag == "Name" and r.input[source.a].text == "range" {
+        count = source.kids.length
+        if count < 1 or count > 3 {problem(r,pos,"range")}
+        if count == 1 {bounds.push(add(r.exprs,row("Zero",pos)))}
+        for id in source.kids {bounds.push(expression(r,id,0))}
+        if bounds.length == 2 {bounds.push(add(r.exprs,row("One",pos)))}
+    } else {
+        value = expression(r,s.a,0)
+        copy = add(r.exprs,Row("Builtin","Snapshot",pos,-1,-1,[value],strings()))
+        snapshot = save(r,out,pos,copy)
+        seq = load(r,pos,snapshot)
+        bounds.push(add(r.exprs,row("Zero",pos)))
+        bounds.push(add(r.exprs,Row("Builtin","Length",pos,-1,-1,[seq],strings())))
+        bounds.push(add(r.exprs,row("One",pos)))
+    }
+    f = last(r.frames)
+    slot = reserve(f)
+    local = scope()
+    define(local,s.text,slot)
+    r.scopes.push(local)
+    f.loops += 1
+    body = block(r,s.b)
+    f.loops -= 1
+    r.scopes.pop()
+    if snapshot >= 0 {
+        index = reserve(f)
+        args = [load(r,pos,snapshot), load(r,pos,index)]
+        item = add(r.exprs,Row("Builtin","Get",pos,-1,-1,args,strings()))
+        first = add(r.blocks,Row("Bind","",pos,slot,item,numbers(),strings()))
+        ids = [first]
+        for id in r.blocks[body].kids {ids.push(id)}
+        r.blocks[body].kids = ids
+        slot = index
+    }
+    return Row("For","",pos,slot,body,bounds,strings())
+}
+fn restricted(r,id) {
+    f = last(r.frames)
+    old = f.limit
+    loops = f.loopLimit
+    f.limit = f.loops + f.switches
+    f.loopLimit = f.loops
+    result = block(r,id)
+    f.limit = old
+    f.loopLimit = loops
+    return result
+}
+fn statement(r,out,s) {
+    f = last(r.frames)
+    pos = s.pos
+    tag = s.tag
+    n = row(tag,pos)
+    if tag == "Break" or tag == "Continue" or tag == "Return" {
+        if f.limit >= 0 and (tag == "Return" or (tag == "Break" and f.loops + f.switches == f.limit) or (tag == "Continue" and f.loops == f.loopLimit)) {
+            problem(r,pos,"cleanup")
+        }
+        if (tag == "Break" and f.loops + f.switches == 0) or (tag == "Continue" and f.loops == 0) {problem(r,pos,"loop")}
+        if s.a >= 0 {n.a = expression(r,s.a,0)}
+    } else if tag == "Assign" {
+        return assign(r,out,s)
+    } else if tag == "For" {
+        return forLoop(r,out,s)
+    } else if tag == "Print" {
+        if lookup(r,"print") >= 0 {problem(r,pos,"shadow")}
+        n.tag = "Eval"
+        value = add(r.exprs,Row("Text",s.text,pos,-1,-1,numbers(),strings()))
+        n.a = add(r.exprs,Row("Print","",pos,value,-1,numbers(),strings()))
+    } else if tag == "Throws" {
+        flag = save(r,out,pos,add(r.exprs,row("False",pos)))
+        yes = add(r.exprs,row("True",pos))
+        store = add(r.blocks,Row("Store","",pos,flag,yes,numbers(),strings()))
+        body = add(r.blocks,Row("Block","",pos,-1,-1,[store],strings()))
+        handler = add(r.blocks,Row("Handler",s.text,pos,-1,body,numbers(),strings()))
+        protected = restricted(r,s.a)
+        empty = add(r.blocks,row("Block",pos))
+        out.push(add(r.blocks,Row("Try","",pos,protected,empty,[handler],strings())))
+        n.tag = "Assert"
+        n.a = load(r,pos,flag)
+    } else if tag == "Try" {
+        n.a = block(r,s.a)
+        for id in s.kids {
+            h = r.input[id]
+            local = scope()
+            slot = -1
+            if h.words.length > 0 {
+                slot = reserve(f)
+                define(local,h.words[0],slot)
+            }
+            r.scopes.push(local)
+            body = block(r,h.b)
+            r.scopes.pop()
+            n.kids.push(add(r.blocks,Row("Handler",h.text,pos,slot,body,numbers(),strings())))
+        }
+        n.b = restricted(r,s.b)
+    } else {
+        n.a = expression(r,s.a,0)
+        if tag == "If" {
+            n.kids = [block(r,s.kids[0]),block(r,s.kids[1])]
+        } else if tag == "While" {
+            f.loops += 1
+            n.b = block(r,s.b)
+            f.loops -= 1
+        } else if tag == "Switch" {
+            f.switches += 1
+            for id in s.kids {
+                arm = r.input[id]
+                label = -1
+                if arm.a >= 0 {label = expression(r,arm.a,0)}
+                n.kids.push(add(r.blocks,Row("Arm","",pos,label,block(r,arm.b),numbers(),strings())))
+            }
+            f.switches -= 1
+        }
+    }
+    return n
+}
+fn block(r,id) {
+    local = scope()
+    body = r.input[id]
+    for index in body.kids {
+        s = r.input[index]
+        if s.tag == "Assign" and r.input[s.a].tag == "Name" {
+            local.pending.push(r.input[s.a].text)
+        }
+    }
+    r.scopes.push(local)
+    out = row("Block",0)
+    for index in body.kids {
+        item = statement(r,out.kids,r.input[index])
+        out.kids.push(add(r.blocks,item))
+    }
+    r.scopes.pop()
+    return add(r.blocks,out)
+}
+fn resolveFunction(r,src) {
+    params = scope()
+    for i in range(src.words.length) {
+        name = src.words[i]
+        if contains(params.names,name) {
+            if src.tag == "Lambda" {problem(r,src.pos,"lambda")}
+            problem(r,src.pos,"param")
+        }
+        define(params,name,i)
+    }
+    f = frame(r.scopes.length,src.words.length)
+    r.frames.push(f)
+    r.scopes.push(params)
+    body = block(r,src.a)
+    r.scopes.pop()
+    return Row("Function","",src.pos,body,f.count,f.inner,src.words)
+}
+# Родитель может быть объявлен в этом же файле или импортирован.
+fn parentClass(r,classes,c,pos) {
+    name = c.words[0]
+    if name == "" {return -1}
+    link = globalName(r,c.b,name)
+    for id in classes {
+        target = r.input[id]
+        if (target.b == c.b and target.text == name) or (link.tag == "Function" and link.a == target.a) {
+            return id
+        }
+    }
+    problem(r,pos,"parent")
+    return -1
+}
+fn classLayout(r,classes,id,layouts) {
+    pos = r.input[id].pos
+    chain = numbers()
+    current = id
+    while current >= 0 {
+        if contains(chain,current) {problem(r,pos,"cycle")}
+        chain.push(current)
+        current = parentClass(r,classes,r.input[current],pos)
+    }
+    fields = row("Fields",pos)
+    methods = row("Methods",pos)
+    overrides = row("Overrides",pos)
+    counts = numbers()
+    for i in range(chain.length) {
+        c = r.input[chain[chain.length-1-i]]
+        own = strings()
+        for j in range(1,c.words.length) {
+            name = c.words[j]
+            if contains(own,name) {problem(r,c.pos,"field")}
+            own.push(name)
+            fields.words.push(name)
+        }
+        for index in c.kids {
+            m = r.input[index]
+            at = find(methods.words,m.text)
+            if at < 0 {
+                methods.words.push(m.text)
+                methods.kids.push(m.a)
+                counts.push(m.b)
+            } else {
+                if counts[at] != m.b {problem(r,m.pos,"override")}
+                overrides.kids.push(m.a)
+                overrides.kids.push(methods.kids[at])
+                methods.kids[at] = m.a
+            }
+        }
+    }
+    layouts.push(fields)
+    layouts.push(methods)
+    layouts.push(overrides)
+}
+fn resolveNames(r,meta) {
+    for index in meta.kids {
+        src = r.input[index]
+        if src.pos == 0 {r.globals.push(src)}
+    }
+    classes = r.input[meta.b].kids
+    layouts = rows()
+    for id in classes {classLayout(r,classes,id,layouts)}
+    for index in meta.kids {
+        src = r.input[index]
+        if src.tag == "Function" and src.pos > 0 {
+            if src.text == "print" or globalName(r,src.b,src.text).tag != "Missing" {problem(r,src.pos,"duplicate")}
+            r.globals.push(Row("Function",src.text,src.pos,r.functions.length,src.b,numbers(),strings()))
+            r.functions.push(src)
+        }
+    }
+    entry = meta.a
+    if entry < 0 {entry = globalName(r,0,"main").a}
+    if entry < 0 or (meta.a < 0 and globalName(r,0,"main").tag != "Function") {problem(r,0,"main")}
+    result = rows()
+    for i in range(r.functions.length) {
+        src = r.functions[i]
+        if entry == i and src.words.length > 0 {problem(r,src.pos,"mainParams")}
+        r.owner = row("Owner",src.pos)
+        r.owner.b = src.b
+        r.ownerFields = strings()
+        for j in range(classes.length) {
+            for method in r.input[classes[j]].kids {
+                if r.input[method].a == i {
+                    r.owner.words = layouts[3*j+1].words
+                    r.ownerFields = layouts[3*j].words
+                }
+            }
+        }
+        result.push(resolveFunction(r,src))
+        r.frames.pop()
+    }
+    for lambda in r.lambdas {result.push(lambda)}
+    for expr in r.exprs {result.push(expr)}
+    for item in r.blocks {result.push(item)}
+    for layout in layouts {result.push(layout)}
+    result.push(Row("Done","",entry,r.functions.length+r.lambdas.length,r.exprs.length,numbers(),strings()))
+    return result
+}
+fn transform(input) {
+    scopes = [scope()]
+    scopes.pop()
+    frames = [frame(0,0)]
+    frames.pop()
+    r = Resolver(input,rows(),rows(),scopes,frames,rows(),rows(),rows(),rows(),row("",0),strings())
+    try {
+        return resolveNames(r,last(input))
+    } except AssertionError {
+        return r.errors
+    }
+}

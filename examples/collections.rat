@@ -1,0 +1,15 @@
+fn main() {
+    prices = {"чай": 90, "кофе": 140}
+    prices["чай"] += 10
+    order = []
+    order.push("чай")
+    order.push("кофе")
+    order.push("чай")
+
+    total = 0
+    for item in order {
+        total += prices[item]
+        println("$item — ${prices[item]} руб.")
+    }
+    println("Позиций: ${order.length}. Итого: $total руб.")
+}

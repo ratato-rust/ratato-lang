@@ -1,0 +1,57 @@
+from rows import row, rows, last
+import names as resolver
+import types as checker
+import mir as builder
+
+# Минимальная программа fn main() {return 7}.
+fn main() {
+    input = rows()
+    input.push(row("Literal", 1))
+    value = row("Return", 2)
+    value.a = 0
+    input.push(value)
+    block = row("Block", 0)
+    block.kids.push(1)
+    input.push(block)
+    mainFunction = row("Function", 3)
+    mainFunction.text = "main"
+    mainFunction.a = 2
+    mainFunction.b = 0
+    input.push(mainFunction)
+    input.push(row("Classes", 0))
+    module = row("Module", 0)
+    module.kids.push(3)
+    module.b = 4
+    input.push(module)
+
+    resolved = resolver.transform(input)
+    assert last(resolved).tag == "Done"
+    assert resolved[0].b == 0
+    assert resolved[1].tag == "Literal"
+
+    # Передаём вид литерала, а тип результата выводит сам Ratato.
+    resolved[1].text = "Int"
+    resolved[3].kids = [1]
+    mainFunction.a = 0
+    mainFunction.b = 2
+    mainFunction.kids = [0]
+    module.a = 0
+    checked = checker.transform([resolved[1],resolved[2],resolved[3],mainFunction,input[4],module])
+    assert last(checked).tag == "Done"
+    result = checked[last(checked).a]
+    assert checked[result.b].tag == "Int"
+    info = row("Type",1)
+    info.text = checked[result.b].tag
+    typed = [resolved[1], info, resolved[2], resolved[3]]
+    typed[3].kids = [2]
+    mainFunction.a = 0
+    mainFunction.b = 3
+    typed.push(mainFunction)
+    module.kids = [4]
+    typed.push(module)
+    code = builder.transform(typed)
+    assert code[1].text == "Return"
+    assert code[1].kids[0] == 0
+    assert code[3].tag == "Literal"
+    println("OK")
+}

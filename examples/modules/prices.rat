@@ -1,0 +1,3 @@
+fn average(total, count) {
+    return total / count
+}

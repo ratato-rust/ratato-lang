@@ -1,0 +1,12 @@
+# Один нейрон с весом 2 и смещением -3.
+fn neuron(x) {
+    score = x * 2 - 3
+    if score < 0 {
+        return 0
+    }
+    return score
+}
+
+inputs = [0, 1, 2, 3]
+answers = inputs.parallel().map(neuron)
+println answers

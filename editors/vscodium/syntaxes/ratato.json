@@ -1,0 +1,20 @@
+{
+  "scopeName":"source.ratato",
+  "patterns":[
+    {"name":"comment.line.number-sign.ratato","match":"#.*$"},
+    {"name":"comment.block.ratato","begin":"/\\*","end":"\\*/"},
+    {"name":"string.quoted.double.ratato","begin":"\"","end":"\"|$","patterns":[
+      {"name":"constant.character.escape.ratato","match":"\\\\."},
+      {"name":"variable.other.ratato","match":"\\$[a-zA-Z_]\\w*"},
+      {"name":"meta.interpolation.ratato","begin":"\\$\\{","end":"\\}|$","patterns":[{"include":"$self"}]}
+    ]},
+    {"match":"\\b(fn|class)\\s+([A-Za-z_]\\w*)","captures":{"1":{"name":"storage.type.ratato"},"2":{"name":"entity.name.function.ratato"}}},
+    {"name":"constant.language.ratato","match":"\\b(true|false|None)\\b"},
+    {"name":"keyword.control.ratato","match":"^\\s*end(?=\\s*(?:#.*)?$)"},
+    {"name":"keyword.control.ratato","match":"\\b(fn|class|async|await|parallel|if|else|while|for|in|return|switch|case|default|break|continue|try|except|finally|import|from|as|assert|test|and|or|not)\\b"},
+    {"name":"constant.numeric.ratato","match":"\\b[0-9]+(?:\\.[0-9]+)?\\b"},
+    {"name":"support.function.ratato","match":"\\b(print|println|read|sleep|cancel|range)\\b"},
+    {"name":"entity.name.function.ratato","match":"\\b[A-Za-z_]\\w*(?=\\s*\\()"},
+    {"name":"keyword.operator.ratato","match":"[+*/%=!<>&|^-]+"}
+  ]
+}

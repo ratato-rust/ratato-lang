@@ -1,0 +1,21 @@
+from rows import row
+
+# Один шаг выхода из try. При ошибке ищем первый подходящий except.
+# Возврат и выход из цикла тоже обязаны выполнить finally ровно один раз.
+fn transform(input) {
+    action = input[0]
+    region = input[1]
+    if action.tag == "Jump" and action.pos >= region.a and action.pos < region.b {
+        return [row("Jump",action.pos)]
+    }
+    if action.tag == "Raise" and action.a == 0 and action.b == 0 {
+        for i in range(region.words.length) {
+            kind = region.words[i]
+            if kind == "Error" or kind == action.text {
+                return [row("Catch",region.kids[i])]
+            }
+        }
+    }
+    if region.pos >= 0 and action.b == 0 {return [row("Finally",region.pos)]}
+    return [row("Leave",0)]
+}

@@ -1,0 +1,33 @@
+from rows import row, numbers
+
+# Куча остановлена. У каждой ячейки есть список ссылок на другие ячейки.
+# Начинаем с корней — значений, которыми программа ещё пользуется.
+fn transform(input) {
+    work = input[0].kids
+    offsets = input[1].kids
+    edges = input[2].kids
+    occupied = input[3].kids
+    seen = numbers()
+    for i in range(occupied.length) {seen.push(0)}
+    while work.length > 0 {
+        index = work[work.length-1]
+        work.pop()
+        if index >= seen.length {return [row("Invalid",index-seen.length)]}
+        if seen[index] == 1 {continue}
+        seen[index] = 1
+        for j in range(offsets[index],offsets[index+1]) {
+            work.push(edges[j])
+        }
+    }
+
+    # Сначала составляем план. Только после проверки хост освобождает память.
+    plan = row("Free",0)
+    live = 0
+    for i in range(occupied.length) {
+        if seen[i] == 1 {live += 1}
+        else if occupied[i] == 1 {plan.kids.push(i)}
+    }
+    plan.pos = live * 2
+    if plan.pos < 256 {plan.pos = 256}
+    return [plan]
+}

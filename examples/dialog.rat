@@ -1,0 +1,12 @@
+fn main() {
+    name = read("Как тебя зовут? ")
+    println("Привет, $name!")
+    answer = read("Хочешь играть? ")
+    if answer == "да" {
+        println("Начинаем!")
+    } else if answer == "нет" {
+        println("До встречи!")
+    } else {
+        println("Ответь да или нет.")
+    }
+}

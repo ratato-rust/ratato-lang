@@ -1,0 +1,389 @@
+from rows import Row, row, numbers, strings, rows, add, last, contains
+
+# Блок хранит инструкции и один выход. Выход можно заполнить позже,
+# когда известны номера обеих веток.
+class Builder(input, output, blocks, nextRegister, loops, breaks) {}
+fn start(b,pos) {
+    block = row("Block",pos)
+    block.text = "Return"
+    b.output.push(block)
+    return add(b.blocks,block)
+}
+fn current(b) {return b.blocks.length - 1}
+fn finish(b,index,pos,kind,targets) {
+    block = b.blocks[index]
+    block.pos = pos
+    block.text = kind
+    block.kids = targets
+}
+fn jump(b,index,pos,target) {
+    finish(b,index,pos,"Jump",[target])
+}
+fn branch(b,index,pos,conditionBlock,yes,no) {
+    finish(b,index,pos,"Branch",[conditionBlock,yes,no])
+}
+fn allocate(b,pos,kind) {
+    b.output.push(Row("Register",kind,pos,-1,-1,numbers(),strings()))
+    b.nextRegister += 1
+    return b.nextRegister - 1
+}
+fn emit(b,pos,dst,op,args) {
+    item = Row(op,"",pos,dst,-1,args,strings())
+    b.output.push(item)
+    return item
+}
+fn builtin(b,pos,dst,name,args) {
+    item = emit(b,pos,dst,"Builtin",args)
+    item.text = name
+}
+fn binary(b,pos,dst,left,op,right) {
+    item = emit(b,pos,dst,"Binary",[left,right])
+    item.text = op
+}
+# Сразу за выражением во входной таблице лежат его тип и цель вызова.
+fn info(b,id) {return b.input[id+1]}
+fn values(b,ids) {
+    args = numbers()
+    for id in ids {args.push(expression(b,id))}
+    return args
+}
+fn shortCircuit(b,e) {
+    left = expression(b,e.a)
+    dst = allocate(b,e.pos,"Value")
+    emit(b,e.pos,dst,"Copy",[left])
+    conditionBlock = current(b)
+    right = start(b,e.pos)
+    value = expression(b,e.b)
+    emit(b,e.pos,dst,"Copy",[value])
+    tail = current(b)
+    join = start(b,e.pos)
+    jump(b,tail,e.pos,join)
+    if e.text == "and" or e.text == "&&" {
+        branch(b,conditionBlock,e.pos,left,right,join)
+    } else {
+        branch(b,conditionBlock,e.pos,left,join,right)
+    }
+    return dst
+}
+fn invoke(b,id,closure,args,parallelJob) {
+    e = b.input[id]
+    target = info(b,id)
+    dst = allocate(b,e.pos,"Value")
+    op = "Call"
+    if closure >= 0 {op = "Invoke"}
+    if target.b == 1 {op = "Async"}
+    if parallelJob {op = "Spawn"}
+    item = emit(b,e.pos,dst,op,args)
+    item.b = target.a
+    if parallelJob {item.b = info(b,e.a).a}
+    item.kids.push(closure)
+    return dst
+}
+fn expression(b,id) {
+    e = b.input[id]
+    pos = e.pos
+    tag = e.tag
+    if tag == "Binary" and contains(["and","or","&&","||"],e.text) {
+        return shortCircuit(b,e)
+    }
+    if tag == "Call" or tag == "Invoke" or (tag == "Unary" and e.text == "parallel") {
+        call = e
+        separate = tag == "Unary"
+        if separate {call = b.input[e.a]}
+        closure = -1
+        if call.tag == "Invoke" {closure = expression(b,call.a)}
+        return invoke(b,id,closure,values(b,call.kids),separate)
+    }
+    if tag == "Method" {
+        receiver = expression(b,e.a)
+        args = values(b,e.kids)
+        if info(b,e.a).text == "List" {
+            if e.text == "#parallel" {
+                dst = allocate(b,pos,"Value")
+                item = emit(b,pos,dst,"ParallelMap",[receiver,args[0]])
+                item.b = info(b,id).a
+                return dst
+            }
+            if e.text != "push" and e.text != "pop" {
+                return transformList(b,id,receiver,args)
+            }
+        }
+        params = [receiver]
+        for arg in args {params.push(arg)}
+        if info(b,e.a).text != "List" {return invoke(b,id,-1,params,false)}
+        dst = allocate(b,pos,"Value")
+        if e.text == "push" {builtin(b,pos,dst,"Push",params)}
+        else {builtin(b,pos,dst,"Pop",params)}
+        return dst
+    }
+    args = numbers()
+    name = e.text
+    if tag == "Builtin" and name == "Format" {
+        for child in e.kids {
+            value = expression(b,child)
+            kind = info(b,child).text
+            if kind == "List" or kind == "Dict" {
+                at = b.input[child].pos
+                text = allocate(b,at,"Str")
+                builtin(b,at,text,"Format",[value])
+                value = text
+            }
+            args.push(value)
+        }
+    } else if tag == "Native" or tag == "Builtin" {
+        args = values(b,e.kids)
+    } else if tag == "Load" {
+        tag = "Copy"
+        args = [e.a]
+    } else if tag == "Closure" {
+        args = e.kids
+    } else if tag == "New" {
+        if e.b >= 0 {args.push(expression(b,e.b))}
+        for field in e.kids {args.push(expression(b,field))}
+    } else if tag == "Field" or tag == "Unary" or tag == "Print" or tag == "PrintInline" {
+        args = [expression(b,e.a)]
+        if tag == "Field" and (name == "length" or name == "Lentgh") and info(b,e.a).text != "Object" {
+            tag = "Builtin"
+            name = "Length"
+        }
+    } else if tag == "Binary" or tag == "Write" {
+        args = [expression(b,e.a),expression(b,e.b)]
+    }
+    dst = allocate(b,pos,"Value")
+    item = emit(b,pos,dst,tag,args)
+    item.b = e.a
+    item.text = name
+    item.words = e.words
+    return dst
+}
+# map, filter и reduce проходят по копии списка с отдельным счётчиком.
+fn transformList(b,id,receiver,args) {
+    e = b.input[id]
+    pos = e.pos
+    reduce = e.text == "reduce"
+    callback = 0
+    if reduce and info(b,e.kids[0]).text != "Closure" {callback = 1}
+    result = allocate(b,pos,"Value")
+    if reduce {emit(b,pos,result,"Copy",[args[1-callback]])}
+    else {builtin(b,pos,result,"List",numbers())}
+    source = b.input[e.a].pos
+    seq = allocate(b,source,"Value")
+    builtin(b,pos,seq,"Snapshot",[receiver])
+    limit = allocate(b,pos,"Int")
+    builtin(b,pos,limit,"Length",[seq])
+    cursor = allocate(b,pos,"Int")
+    emit(b,pos,cursor,"Zero",numbers())
+    one = allocate(b,pos,"Int")
+    emit(b,pos,one,"One",numbers())
+    before = current(b)
+    head = start(b,pos)
+    jump(b,before,pos,head)
+    testValue = allocate(b,pos,"Bool")
+    emit(b,pos,testValue,"RangeTest",[cursor,limit,one])
+    body = start(b,pos)
+    item = allocate(b,source,"Element")
+    builtin(b,pos,item,"Get",[seq,cursor])
+    binary(b,pos,cursor,cursor,"+",one)
+    params = [item]
+    output = result
+    if reduce {params = [result,item]}
+    else if e.text == "filter" {output = allocate(b,pos,"Bool")}
+    else {output = allocate(b,pos,"Element")}
+    params.push(args[callback])
+    call = emit(b,pos,output,"Invoke",params)
+    call.b = info(b,id).a
+    if not reduce {
+        value = output
+        if e.text == "filter" {
+            keep = start(b,pos)
+            branch(b,body,pos,output,keep,head)
+            value = item
+        }
+        unit = allocate(b,pos,"Unit")
+        builtin(b,pos,unit,"Push",[result,value])
+    }
+    jump(b,current(b),pos,head)
+    exit = start(b,pos)
+    branch(b,head,pos,testValue,body,exit)
+    return result
+}
+fn snapshot(b,id,pos) {
+    value = expression(b,id)
+    dst = allocate(b,b.input[id].pos,"Value")
+    emit(b,pos,dst,"Copy",[value])
+    return dst
+}
+fn patchBreaks(b,exit,pos) {
+    for index in last(b.breaks) {jump(b,index,pos,exit)}
+    b.breaks.pop()
+}
+fn loopBody(b,s) {
+    pos = s.pos
+    bounds = numbers()
+    for id in s.kids {bounds.push(snapshot(b,id,pos))}
+    before = current(b)
+    head = start(b,pos)
+    jump(b,before,pos,head)
+    condition = -1
+    if s.tag == "While" {condition = expression(b,s.a)}
+    else {
+        condition = allocate(b,pos,"Bool")
+        emit(b,pos,condition,"RangeTest",bounds)
+    }
+    testBlock = current(b)
+    yes = start(b,pos)
+    if s.tag == "For" {
+        emit(b,pos,s.a,"Bind",[bounds[0]])
+        binary(b,pos,bounds[0],bounds[0],"+",bounds[2])
+    }
+    b.loops.push(head)
+    b.breaks.push(numbers())
+    if not body(b,s.b) {jump(b,current(b),pos,head)}
+    b.loops.pop()
+    exit = start(b,pos)
+    branch(b,testBlock,pos,condition,yes,exit)
+    patchBreaks(b,exit,pos)
+}
+fn choose(b,s) {
+    pos = s.pos
+    key = snapshot(b,s.a,pos)
+    if s.kids.length == 0 {return false}
+    tests = numbers()
+    checks = numbers()
+    for id in s.kids {
+        arm = b.input[id]
+        if arm.a >= 0 {
+            if tests.length > 0 {start(b,pos)}
+            value = expression(b,arm.a)
+            equal = allocate(b,pos,"Bool")
+            binary(b,pos,equal,key,"==",value)
+            tests.push(current(b))
+            checks.push(equal)
+        }
+    }
+    source = current(b)
+    entries = numbers()
+    fall = -1
+    b.breaks.push(numbers())
+    for id in s.kids {
+        entry = start(b,pos)
+        entries.push(entry)
+        if fall >= 0 {jump(b,fall,pos,entry)}
+        fall = -1
+        if not body(b,b.input[id].b) {fall = current(b)}
+    }
+    hasDefault = entries.length > tests.length
+    done = hasDefault and fall < 0 and last(b.breaks).length == 0
+    exit = current(b)
+    if not done {exit = start(b,pos)}
+    if fall >= 0 {jump(b,fall,pos,exit)}
+    patchBreaks(b,exit,pos)
+    if tests.length == 0 {jump(b,source,pos,entries[0])}
+    for i in range(tests.length) {
+        miss = exit
+        if i+1 < tests.length {miss = tests[i]+1}
+        else if hasDefault {miss = last(entries)}
+        branch(b,tests[i],pos,checks[i],entries[i],miss)
+    }
+    return done
+}
+fn protect(b,s) {
+    pos = s.pos
+    entry = current(b)
+    protected = start(b,pos)
+    exits = numbers()
+    if not body(b,s.a) {exits.push(current(b))}
+    names = strings()
+    handlers = numbers()
+    for id in s.kids {
+        h = b.input[id]
+        names.push(h.text)
+        handlers.push(start(b,pos))
+        if h.a >= 0 {emit(b,pos,h.a,"Caught",numbers())}
+        if not body(b,h.b) {exits.push(current(b))}
+    }
+    cleanup = -1
+    if b.input[s.b].kids.length > 0 {
+        cleanup = start(b,pos)
+        body(b,s.b)
+        finish(b,current(b),pos,"Resume",numbers())
+    }
+    end = b.blocks.length
+    finish(b,entry,pos,"Guard",handlers)
+    guard = b.blocks[entry]
+    guard.a = protected
+    guard.b = cleanup
+    guard.words = names
+    guard.kids.push(end)
+    if exits.length == 0 {return true}
+    start(b,pos)
+    for index in exits {jump(b,index,pos,end)}
+    return false
+}
+fn conditional(b,s) {
+    condition = expression(b,s.a)
+    before = current(b)
+    yes = start(b,s.pos)
+    leftDone = body(b,s.kids[0])
+    left = current(b)
+    no = start(b,s.pos)
+    branch(b,before,s.pos,condition,yes,no)
+    rightDone = body(b,s.kids[1])
+    right = current(b)
+    if leftDone and rightDone {return true}
+    join = start(b,s.pos)
+    if not leftDone {jump(b,left,s.pos,join)}
+    if not rightDone {jump(b,right,s.pos,join)}
+    return false
+}
+# true означает, что дальнейшие строки на этом пути уже не выполняются.
+fn body(b,id) {
+    for index in b.input[id].kids {
+        s = b.input[index]
+        pos = s.pos
+        if s.tag == "Return" {
+            result = numbers()
+            if s.a >= 0 {result.push(expression(b,s.a))}
+            finish(b,current(b),pos,"Return",result)
+            return true
+        } else if s.tag == "Assert" {
+            value = expression(b,s.a)
+            dst = allocate(b,pos,"Unit")
+            emit(b,pos,dst,"Assert",[value])
+        } else if s.tag == "Try" {
+            if protect(b,s) {return true}
+        } else if s.tag == "Continue" {
+            jump(b,current(b),pos,last(b.loops))
+            return true
+        } else if s.tag == "Break" {
+            last(b.breaks).push(current(b))
+            return true
+        } else if s.tag == "While" or s.tag == "For" {
+            loopBody(b,s)
+        } else if s.tag == "If" {
+            if conditional(b,s) {return true}
+        } else if s.tag == "Switch" {
+            if choose(b,s) {return true}
+        } else if s.tag == "Eval" {
+            expression(b,s.a)
+        } else {
+            op = "Copy"
+            if s.tag == "Bind" {op = "Bind"}
+            emit(b,pos,s.a,op,[expression(b,s.b)])
+        }
+    }
+    return false
+}
+fn transform(input) {
+    output = rows()
+    for id in last(input).kids {
+        f = input[id]
+        breaks = [numbers()]
+        breaks.pop()
+        b = Builder(input,output,rows(),f.a,numbers(),breaks)
+        output.push(f)
+        start(b,f.pos)
+        body(b,f.b)
+    }
+    return output
+}

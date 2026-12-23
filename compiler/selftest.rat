@@ -1,0 +1,13 @@
+from parser import parseSource
+
+# Проверяем сам модуль вне встроенного загрузчика компилятора.
+fn main() {
+    program = parseSource("fn main(){print(2+3*4)}")
+    assert program.errors.length == 0
+    assert program.rows[4].text == "*"
+    assert program.rows[5].text == "+"
+    assert program.rows[5].kids[1] == 4
+    invalid = parseSource("fn main(){print()}")
+    assert invalid.errors[0].tag == "E012"
+    println("OK")
+}

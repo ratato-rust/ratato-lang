@@ -1,0 +1,30 @@
+class Animal(name) {
+    fn greet() {
+        return "$name: ${voice()}"
+    }
+
+    fn voice() {
+        return "..."
+    }
+}
+
+class Dog(name, age) : Animal(name) {
+    fn voice() {
+        return "Гав!"
+    }
+
+    fn isAdult() {
+        return age >= 2
+    }
+}
+
+fn main() {
+    dogs = [Dog("Рекс", 4), Dog("Луна", 1), Dog("Бим", 3)]
+    adults = dogs.filter(dog => dog.isAdult())
+    for dog in adults {
+        println(dog.greet())
+    }
+    ages = adults.map(dog => dog.age)
+    total = ages.reduce(0, (sum, age) => sum + age)
+    println("Сумма возрастов: $total")
+}

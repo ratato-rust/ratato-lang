@@ -1,0 +1,21 @@
+fn sumTo(stop) {
+    total = 0
+    for i in range(stop) {
+        total += i
+    }
+    return total
+}
+
+fn main() {
+    println(sumTo(5))
+    for n in range(3, 0, -1) {
+        println(n)
+    }
+    switch sumTo(5) {
+        case 10:
+            println("Старт!")
+            break
+        default:
+            println("Проверь сумму")
+    }
+}

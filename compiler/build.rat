@@ -1,0 +1,74 @@
+from prepare import prepare
+from macho import machObject
+from arm64 import generate
+from rows import Row, row, rows, numbers, strings, contains
+
+# Первый проход читает параметры. Второй строит код проверенной программы.
+fn transform(input) {
+    if input[0].tag == "Args" {return plan(input[0])}
+    if input[0].tag != "Mir" {
+        println "Для нового генератора пересоберите rat и librat.a вместе, затем соберите компилятор заново."
+        assert false
+    }
+    image = generate(prepare(input))
+    return machObject(image[0],image[1])
+}
+fn errorPlan(message) {
+    result = row("Error",0)
+    result.text = message
+    return [result]
+}
+fn plan(request) {
+    args = request.words
+    source = ""
+    output = ""
+    profile = "debug"
+    target = "aarch64-apple-darwin"
+    compiler = false
+    i = 0
+    while i < args.length {
+        option = args[i]
+        i += 1
+        if contains(["-o","--target","--profile"],option) {
+            if i == args.length {return errorPlan("нет значения ${option}")}
+            value = args[i]
+            i += 1
+            if option == "-o" {output = value}
+            if option == "--target" {target = value}
+            if option == "--profile" {profile = value}
+        } else if option == "--compiler" and not compiler {
+            compiler = true
+        } else if source == "" and option.length > 0 and option[0] != "-" {
+            source = option
+        } else {return errorPlan("неверный аргумент ${option}")}
+    }
+    if target != "aarch64-apple-darwin" or request.pos == 0 {
+        return errorPlan("E500: цель ${target} недоступна на этой машине")
+    }
+    if not contains(["debug","release","size","fast"],profile) {
+        return errorPlan("неизвестный профиль")
+    }
+    if output == "" {return errorPlan("укажите -o ПУТЬ")}
+    result = row("Program",0)
+    if compiler {
+        if source == "" {source = "compiler"}
+        result.tag = "Compiler"
+    }
+    if source == "" {source = "."}
+    result.text = profile
+    result.words = [source]
+    destination = row("Output",0)
+    destination.text = output
+    return [destination,result,row("SDK",0),linker(profile),row("Publish",0)]
+}
+
+# Хост подставит пути отдельными аргументами, без командной оболочки.
+fn linker(profile) {
+    step = row("Link",0)
+    args = ["Output","-arch","arm64","-platform_version","macos","11.0","11.0","-syslibroot","SDK","-dead_strip"]
+    if profile != "debug" {args.push("-S")}
+    if profile == "size" {args.push("-x")}
+    for arg in ["Object","Runtime","-lSystem","-liconv"] {args.push(arg)}
+    step.words = args
+    return step
+}

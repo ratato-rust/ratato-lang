@@ -1,0 +1,89 @@
+{
+  "name": "ratato",
+  "publisher": "ratato",
+  "displayName": "Ratato",
+  "description": "Подсветка, шаблоны и автодополнение для Ratato",
+  "version": "0.4.5",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "ratato",
+        "aliases": [
+          "Ratato"
+        ],
+        "extensions": [
+          ".rat"
+        ],
+        "configuration": "./language.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ratato",
+        "scopeName": "source.ratato",
+        "path": "./syntaxes/ratato.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "ratato",
+        "path": "./snippets.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "ratato.run",
+        "title": "Ratato: Запустить файл",
+        "icon": "$(play)",
+        "enablement": "resourceLangId == ratato && resourceScheme == file && isWorkspaceTrusted"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "ratato.run",
+          "when": "resourceLangId == ratato && resourceScheme == file && isWorkspaceTrusted",
+          "group": "navigation@1"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "editor.action.triggerSuggest",
+        "key": "ctrl+alt+j",
+        "mac": "cmd+alt+j",
+        "when": "isMac && editorTextFocus && editorLangId == ratato && !editorReadonly"
+      },
+      {
+        "command": "ratato.run",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "resourceLangId == ratato && resourceScheme == file && isWorkspaceTrusted && editorTextFocus && !suggestWidgetVisible"
+      }
+    ],
+    "configuration": {
+      "title": "Ratato",
+      "properties": {
+        "ratato.executable": {
+          "type": "string",
+          "scope": "machine",
+          "default": "rat",
+          "description": "Путь к исполняемому файлу rat."
+        }
+      }
+    }
+  }
+}

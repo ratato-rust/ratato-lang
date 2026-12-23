@@ -1,0 +1,11 @@
+async fn greet(name) {
+    await sleep(100)
+    return "Привет, $name!"
+}
+
+async fn main() {
+    first = greet("Маша")
+    second = greet("Лев")
+    println(await first)
+    println(await second)
+}

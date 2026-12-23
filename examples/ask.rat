@@ -1,0 +1,4 @@
+println "Как тебя зовут?"
+name = read
+println()
+println "Привет, ${name}!"

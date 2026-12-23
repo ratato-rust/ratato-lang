@@ -1,0 +1,37 @@
+fn zeros(size) {
+    assert size >= 0
+    values = [0]
+    values.pop()
+    for i in range(size) {values.push(0)}
+    return values
+}
+
+fn matrix(size) {
+    assert size >= 0
+    rows = [[0,0]]
+    rows.pop()
+    for i in range(size) {rows.push([0,0])}
+    return rows
+}
+
+fn fill(values,low,high) {
+    assert low <= high
+    for i in range(values.length) {values[i] = randint(low,high)}
+    return values
+}
+
+fn fillMatrix(rows,low,high) {
+    assert low <= high
+    for line in rows {fill(line,low,high)}
+    return rows
+}
+
+fn fillPairs(rows,low,high,secondLow,secondHigh) {
+    assert low <= high and secondLow <= secondHigh
+    for line in rows {assert line.length == 2}
+    for line in rows {
+        line[0] = randint(low,high)
+        line[1] = randint(secondLow,secondHigh)
+    }
+    return rows
+}

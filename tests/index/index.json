@@ -1,0 +1,16 @@
+[
+  {
+    "name": "twice",
+    "version": "1.0.0",
+    "dependencies": {},
+    "sha256": "d43081084b8007e4fea1e296528ae4dda7fe682a958b5f35dbecd8116b8e4226"
+  },
+  {
+    "name": "scores",
+    "version": "1.0.0",
+    "dependencies": {
+      "twice": "1.0.0"
+    },
+    "sha256": "7b8b994f3f9ab4339fb5a63f4591b9fa76366cd8c8476443b174bb404cbd4e92"
+  }
+]

@@ -1,0 +1,19 @@
+numbers = [7, 2, 5, 2, 1]
+numbers.sort("Пузырьком")
+println numbers
+
+numbers = [7, 2, 5, 2, 1]
+numbers.sort("Вставками")
+println numbers
+
+numbers = [7, 2, 5, 2, 1]
+numbers.sort("Выбором")
+println numbers
+
+numbers = [7, 2, 5, 2, 1]
+numbers.sort("Быстрая")
+println numbers
+
+numbers = [7, 2, 5, 2, 1]
+numbers.sort("Расчёской")
+println numbers

@@ -1,0 +1,18 @@
+class User(name, age) {
+    fn isAdult() {
+        return age >= 18
+    }
+}
+
+fn main() {
+    users = [User("Alex", 20), User("Anna", 17)]
+    adults = users.filter(user => user.isAdult())
+    for user in adults {
+        println("Привет, ${user.name}!")
+    }
+}
+
+test "граница" {
+    assert User("Alex", 18).isAdult()
+    assert not User("Anna", 17).isAdult()
+}

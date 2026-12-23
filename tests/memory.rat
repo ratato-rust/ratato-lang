@@ -1,0 +1,12 @@
+fn makeReader() {
+    names = ["Луна", "Рекс"]
+    return () => names[0]
+}
+
+fn main() {
+    read = makeReader()
+    for i in range(1000) {
+        numbers = [i, i + 1]
+    }
+    println(read())
+}

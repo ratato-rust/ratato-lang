@@ -1,0 +1,10 @@
+fn person(name, age){
+    return name, age   
+}
+
+
+fn main(){
+    person("Alex", 18) 
+
+    print("Имя: ${person.name}, Возраст: ${person.age}")
+}

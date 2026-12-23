@@ -1,0 +1,35 @@
+# Общая таблица компилятора. pos указывает на место в исходнике.
+# a и b — номера отдельных связей, kids — список связей.
+class Row(tag, text, pos, a, b, kids, words) {}
+
+fn row(tag, pos) {
+    return Row(tag, "", pos, -1, -1, numbers(), strings())
+}
+fn numbers() {
+    list = [0]
+    list.pop()
+    return list
+}
+fn strings() {
+    list = [""]
+    list.pop()
+    return list
+}
+fn rows() {
+    list = [row("", 0)]
+    list.pop()
+    return list
+}
+fn add(table, item) {
+    table.push(item)
+    return table.length - 1
+}
+fn last(list) {
+    return list[list.length - 1]
+}
+fn contains(list, value) {
+    for item in list {
+        if item == value {return true}
+    }
+    return false
+}

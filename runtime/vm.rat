@@ -1,0 +1,76 @@
+from rows import row, rows
+
+# Этот вызов доступен только внутри встроенной VM. Хост хранит значения
+# регистров, проверяет ссылки и выполняет операции ввода и вывода.
+fn primitive(command,pc,argument) {
+    assert false
+    return 0
+}
+
+# У каждой функции свой номер следующей команды и размер окна регистров.
+class Cursor(function,pc,size) {}
+
+fn transform(code) {
+    entry = code[0].b
+    used = code[entry].pos
+    stack = [Cursor(entry,0,used)]
+    while stack.length > 0 {
+        frame = stack[stack.length-1]
+        f = code[frame.function]
+        pc = frame.pc
+        op = f.words[pc]
+        a = f.kids[2*pc]
+        status = 0
+
+        if op == "Run" {
+            # Прямой участок без вызовов и переходов.
+            status = primitive("Run",pc,a)
+            frame.pc += a
+        } else if op == "Call" {
+            size = code[a].pos
+            if stack.length >= 1024 or used + size > 1000000 {
+                status = primitive("Overflow",pc,0)
+            } else {
+                status = primitive("Enter",pc,a)
+                if status == 0 {
+                    frame.pc += 1
+                    stack.push(Cursor(a,0,size))
+                    used += size
+                }
+            }
+        } else if op == "Return" {
+            status = primitive("Return",pc,0)
+            if status == 0 {
+                used -= frame.size
+                stack.pop()
+            }
+        } else if op == "Guard" {
+            status = primitive("Guard",pc,0)
+            frame.pc = a
+        } else if op == "Resume" {
+            status = primitive("Resume",pc,0)
+        } else {
+            assert op == "Jump" or op == "Branch"
+            target = a
+            if op == "Branch" and primitive("Test",pc,0) == 0 {
+                target = f.kids[2*pc+1]
+            }
+            status = primitive("Jump",pc,target)
+            frame.pc = target
+        }
+
+        # Возврат из главной функции или необработанная ошибка.
+        if status == -1 {break}
+        # Исключение или finally могли снять несколько кадров.
+        if status == -2 {
+            depth = primitive("Depth",0,0)
+            assert depth > 0 and depth <= stack.length
+            while stack.length > depth {
+                used -= stack[stack.length-1].size
+                stack.pop()
+            }
+            stack[depth-1].pc = primitive("Position",0,0)
+        }
+    }
+    return 0
+}

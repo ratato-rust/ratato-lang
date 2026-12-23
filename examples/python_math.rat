@@ -1,0 +1,4 @@
+import python.math as math
+
+side = math.sqrt(81)
+println side + 1
