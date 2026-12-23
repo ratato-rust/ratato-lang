@@ -16,10 +16,13 @@ jobs:
   build:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      # Репозиторий хранит объекты в SHA-256, а actions/checkout скачивает коммит по хешу
+      # и получает «couldn't find remote ref». Поэтому ветка клонируется по имени.
+      - run: git clone --quiet --depth 1 --branch "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" repo
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --locked --release -p rat --bin rat
-      - run: target/release/rat docs --site -o site
+        working-directory: repo
+      - run: repo/target/release/rat docs --site -o site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
