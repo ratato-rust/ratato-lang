@@ -229,6 +229,8 @@ with tempfile.TemporaryDirectory() as work:
     # Внешних ресурсов нет: ссылки на GitHub допустимы, загрузок из сети сайт не делает.
     assert '<meta name="generator" content="rat ' in html and 'src="http' not in html and "<link " not in html
     assert html.count('<figure class="example">') > 40 and html.count("<table>") >= 10
+    # Ссылки на файлы репозитория ведут на GitHub, а не в пустоту рядом со страницей.
+    assert 'href="../' not in html and 'href="https://github.com/ratato-rust/ratato-lang/blob/main/examples/' in html
     # rat docs открывает сайт в браузере из BROWSER, домашний каталог изолирован.
     if os.name != "nt":
         home = Path(work) / "home"

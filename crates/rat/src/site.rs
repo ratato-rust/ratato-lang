@@ -11,6 +11,8 @@ const KEYWORDS: &[&str] = &[
     "except", "finally", "switch", "case", "default", "test",
 ];
 const COMMANDS: &[&str] = &["println", "print", "read", "range"];
+// Относительные ссылки руководства ведут в файлы репозитория, на сайте их заменяет этот адрес.
+const SOURCE: &str = "https://github.com/ratato-rust/ratato-lang";
 
 // Якорь заголовка совпадает с GitHub и со ссылками внутри руководства.
 pub fn anchor(title: &str) -> String {
@@ -116,6 +118,37 @@ fn escaped(out: &mut String, text: &str) {
     }
 }
 
+// Ссылка ../README.md#якорь ведёт из docs/GUIDE.md в файл репозитория. Рядом со страницей сайта
+// репозитория нет, поэтому она превращается в адрес файла на GitHub, папка — в адрес дерева.
+fn source_link(target: &str) -> String {
+    if target.starts_with('#') || target.contains("://") {
+        return target.to_owned();
+    }
+    let (path, fragment) = target.split_once('#').unwrap_or((target, ""));
+    let from_docs = format!("docs/{path}");
+    let mut parts = vec![];
+    for part in from_docs.split('/') {
+        match part {
+            "." | "" => {}
+            ".." => {
+                parts.pop();
+            }
+            name => parts.push(name),
+        }
+    }
+    let kind = if parts.last().is_some_and(|name| name.contains('.')) {
+        "blob"
+    } else {
+        "tree"
+    };
+    let fragment = if fragment.is_empty() {
+        String::new()
+    } else {
+        format!("#{fragment}")
+    };
+    format!("{SOURCE}/{kind}/main/{}{fragment}", parts.join("/"))
+}
+
 // Жирный шрифт, код и ссылки. Остальное экранируется как текст HTML.
 fn inline(text: &str, out: &mut String) {
     let b = text.as_bytes();
@@ -159,7 +192,7 @@ fn inline(text: &str, out: &mut String) {
                 });
             if let Some((n, m)) = link {
                 out.push_str("<a href=\"");
-                escaped(out, &text[i + n + 3..i + n + 3 + m]);
+                escaped(out, &source_link(&text[i + n + 3..i + n + 3 + m]));
                 out.push_str("\">");
                 inline(&text[i + 1..i + 1 + n], out);
                 out.push_str("</a>");
@@ -641,6 +674,41 @@ mod tests {
         assert!(links.len() > 30);
         for link in links {
             assert!(ids.contains(&link.to_owned()), "ссылка #{link}");
+        }
+    }
+
+    #[test]
+    fn site_links_repo_files_to_github() {
+        let html = page("# T\n\n[пример](../examples/squares.rat), [сборка](../README.md#быстрая-сборка-ratato), [папка](../examples/modules), [решение](ADR.md), [внешняя](https://github.com/ratato-rust/ratato-lang/releases) и [якорь](#t).\n");
+        let base = "https://github.com/ratato-rust/ratato-lang/";
+        for (text, href) in [
+            ("пример", "blob/main/examples/squares.rat"),
+            ("сборка", "blob/main/README.md#быстрая-сборка-ratato"),
+            ("папка", "tree/main/examples/modules"),
+            ("решение", "blob/main/docs/ADR.md"),
+        ] {
+            assert!(
+                html.contains(&format!("<a href=\"{base}{href}\">{text}</a>")),
+                "{text}"
+            );
+        }
+        assert!(html.contains("<a href=\"https://github.com/ratato-rust/ratato-lang/releases\">внешняя</a>"));
+        assert!(html.contains("<a href=\"#t\">якорь</a>"));
+        // В настоящем руководстве много ссылок на файлы, и ни одна не осталась относительной.
+        let guide = render(include_str!("../../../docs/GUIDE.md"), "0.0.0");
+        assert!(!guide.contains("href=\"../") && !guide.contains("href=\"ADR.md\""));
+        assert!(guide.contains(&format!("{base}blob/main/examples/")));
+        assert!(guide.contains(&format!("{base}blob/main/docs/ADR.md\"")));
+        // Каждая ссылка ведёт на файл, который действительно лежит в репозитории.
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let files = format!("{base}blob/main/");
+        let linked: Vec<&str> = guide
+            .match_indices(&files)
+            .map(|(at, _)| guide[at + files.len()..].split('"').next().unwrap())
+            .collect();
+        assert!(linked.len() > 20);
+        for file in linked {
+            assert!(root.join(file.split('#').next().unwrap()).is_file(), "{file}");
         }
     }
 
